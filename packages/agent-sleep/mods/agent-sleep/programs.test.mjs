@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { LABEL, PROGRAMS, carried, inputEmpty, processes, quote, savedSleep, stillRunning } from "./programs.mjs";
+
+const { "claude-code": claude, codex, antigravity: agy } = PROGRAMS;
+const id = "11111111-2222-4333-8444-555555555555";
+
+test("a resumed agent keeps its options, and one with an argument not known here isn't put to sleep", () => {
+  assert.deepEqual(carried(claude, ["claude"]), []);
+  assert.deepEqual(carried(claude, ["/opt/bin/claude", "--model", "opus", "--resume", id, "--verbose"]), ["--model", "opus", "--verbose"]);
+  assert.deepEqual(carried(claude, ["claude", "--resume", "--model=opus"]), ["--model=opus"]);
+  assert.deepEqual(carried(claude, ["claude", "-c"]), []);
+  assert.deepEqual(carried(codex, ["codex", "--no-daemon", "-c", "a=b", "resume", id]), ["--no-daemon", "-c", "a=b"]);
+  assert.deepEqual(carried(agy, ["agy", "--conversation", id]), []);
+  for (const argv of [["claude", "fix the bug"], ["claude", "--mcp-config", "x.json"], ["claude", "--model"], ["claude", "--verbose=1"], ["node", "cli.js"], []]) {
+    assert.equal(carried(claude, argv), null, argv.join(" "));
+  }
+  assert.equal(carried(codex, ["codex", "exec", "task"]), null);
+});
+
+test("only an input line seen empty counts as empty", () => {
+  assert.equal(inputEmpty("reply\n────\n❯\u00a0\n────\n status", claude), true);
+  assert.equal(inputEmpty("❯ \n  second line\n────\n status", claude), false, "text under an empty first line");
+  assert.equal(inputEmpty("❯ \n\n  third line\n────\n status", claude), false);
+  assert.equal(inputEmpty("› \n  second line\n\n  status", codex), false);
+  assert.equal(inputEmpty("› Ask Codex to do anything\n\n  status", codex), true);
+  assert.equal(inputEmpty("❯ an older prompt\nreply\n❯ ", claude), true);
+  assert.equal(inputEmpty("❯ half a senten", claude), false);
+  assert.equal(inputEmpty("❯ 1. Yes\n  2. No", claude), false, "a question");
+  assert.equal(inputEmpty("no input line", claude), false);
+  assert.equal(inputEmpty("› Ask Codex to do anything      │ side panel", codex), true);
+  assert.equal(inputEmpty("› Ask Codex to do anything else", codex), false);
+});
+
+test("what the agent started counts as running, its own helpers don't", () => {
+  const under = (...rows) => stillRunning(processes(rows.join("\n")), 10);
+  assert.equal(under(" 10 1 claude", " 11 10 npm exec some-mcp mcp", " 12 11 node /x/server.js"), null);
+  assert.equal(under(" 11 10 /bin/sh -c exec 3<&0; mcp-server"), null);
+  assert.equal(under(" 11 10 caffeinate -i -t 300"), null);
+  assert.equal(under(" 11 10 caffeinate -i make"), "caffeinate -i make");
+  assert.equal(under(" 11 10 /bin/zsh -c npm run dev", " 12 11 node vite"), "/bin/zsh -c npm run dev");
+  assert.equal(under(" 11 10 /bin/zsh -c cd mcp && npm run dev"), "/bin/zsh -c cd mcp && npm run dev", "a folder called mcp");
+  assert.equal(under(" 11 10 vite --port 3000"), "vite --port 3000");
+  assert.equal(under(" 11 9 vite"), null, "another program's");
+});
+
+test("a label from elsewhere is never resumed", () => {
+  const good = { app: "codex", id, cwd: "/w", name: "Work", argv: ["codex", "resume", id] };
+  const read = (s) => savedSleep({ [LABEL]: typeof s === "string" ? s : JSON.stringify(s) });
+  assert.deepEqual(read(good), good);
+  for (const bad of ["", "{", "null", { ...good, app: "vim" }, { ...good, id: "1; rm" }, { ...good, argv: "codex" }, { ...good, argv: [] }]) assert.equal(read(bad), null);
+  assert.equal(savedSleep(undefined), null);
+});
+
+test("a name with quotes stays one shell word", () => {
+  assert.equal(quote("it's $HOME; `x`"), "'it'\\''s $HOME; `x`'");
+});
