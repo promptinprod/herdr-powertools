@@ -15,7 +15,6 @@ import { panelTools } from "./panels.js";
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 const TAB_HEIGHT = 35;
-const MOON = "mods/tabs-names/moon.svg";
 
 // A tab Herdr named (unnamed, or after its program) follows its agent's live
 // title, as the agents list does; a name the person gave stays.
@@ -30,13 +29,14 @@ function label(tab, lead) {
   return (tab.name === prog || !tab.named) && telling ? live : base;
 }
 
-// names: the agent asleep in a tab (the agent-sleep mod's label), { name }, or null.
-function asleep(lead, labels) {
-  if (!lead || lead.program?.agent) return null;
-  try { return JSON.parse(labels.get(lead.terminal)?.["powertools.sleep"]) ?? null; } catch { return null; }
+// An agent put to sleep (the agent-sleep mod's label) keeps its name, with a moon for an icon.
+function withSleep(lead) {
+  const saved = terminals().find(x => x.address === lead?.terminal)?.labels?.["powertools.sleep"];
+  if (!saved || lead.program?.agent) return lead;
+  let title = lead.title;
+  try { title = JSON.parse(saved).name; } catch {}
+  return { ...lead, title, program: { ...lead.program, agent: true, icon: "mods/tabs-names/moon.svg", tint: true } };
 }
-const sleepLabels = () => new Map(terminals().map(x => [x.address, x.labels]));
-const tabLabel = (tab, lead, rest) => rest && !tab.named && rest.name ? rest.name : label(tab, lead);
 
 // Black or white text, whichever reads better on a program's background.
 function inkOn(hex) {
@@ -333,7 +333,7 @@ export default class Tabs extends View {
 
   renderMenu(t) {
     const close = () => closeOverlay(props().overlay);
-    const allPanes = panes(), labels = sleepLabels();
+    const allPanes = panes();
     const hidden = shared("names.hidden") === true; // names:
     const tabs = (spaces().find(s => s.active)?.tabs ?? []).filter(tab => this.menu.ids.includes(tab.id));
     const pick = tab => { close(); run("tab.select", { id: tab.id }); };
@@ -351,15 +351,14 @@ export default class Tabs extends View {
         cx.notify();
       })
       .children(tabs.map((tab, i) => {
-        const lead = allPanes.find(p => p.tab === tab.id && p.program?.agent) ?? allPanes.find(p => p.tab === tab.id);
+        const lead = withSleep(allPanes.find(p => p.tab === tab.id && p.program?.agent) ?? allPanes.find(p => p.tab === tab.id));
         const program = lead?.program;
         // names: the same made-up name as the tab in the row.
-        const rest = asleep(lead, labels);
-        const name = hidden ? alias.label(tabLabel(tab, lead, rest), program?.name) : tabLabel(tab, lead, rest);
+        const name = hidden ? alias.label(label(tab, lead), program?.name) : label(tab, lead);
         return h_flex().id(`hidden-tab-${tab.id}`).h(31).px(8).gap(9).rounded(7).items_center().flex_none()
           .text_color(t.foreground).when(i === this.menu.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
           .on_click(() => pick(tab))
-          .child(div().size(14).flex_none().when(Boolean(rest), el => el.child(svg(MOON).size(14).text_color(t.muted))).when(!rest && Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14))))
+          .child(div().size(14).flex_none().when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14))))
           .child(div().flex_1().min_w(0).truncate().child(name))
           .when(tab.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
           .when(tab.status === "blocked" || tab.status === "done", el => el.child(div().size(6).rounded(3).flex_none().bg(t[tab.status])));
@@ -429,13 +428,11 @@ export default class Tabs extends View {
     const dragged = moving ? this.drag.id : null;
     const landing = moving ? this.drag.gap : null;
     const marker = () => div().absolute().top(6).w(2).h(TAB_HEIGHT - 12).rounded(1).bg(t.accent);
-    const labels = sleepLabels();
     const item = (c, i) => {
-      const lead = allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id);
+      const lead = withSleep(allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id));
       const program = lead?.program;
       // names: a tab's number and a bare program's name stay; the rest is made up.
-      const rest = asleep(lead, labels);
-      const name = hidden ? alias.label(tabLabel(c, lead, rest), program?.name) : tabLabel(c, lead, rest);
+      const name = hidden ? alias.label(label(c, lead), program?.name) : label(c, lead);
       const programSheet = c.active && sheetColor;
       const ink = c.active ? sheetInk ?? t.foreground : t.muted;
       const squeeze = c.active && narrowTab;
@@ -456,8 +453,7 @@ export default class Tabs extends View {
         // names: the drop lands at the gap drawn (release()), not on the tab released over.
         .on_mouse_up("left", (_e, cx) => this.release(c, shown, cx))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-        .when(Boolean(rest), el => el.child(svg(MOON).size(13).flex_none().text_color(ink)))
-        .when(!rest && Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
+        .when(Boolean(program?.icon), el => el.child(div().flex_none().opacity(c.active ? 1 : 0.6)
           .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
         .child(div().min_w(0).max_w(170).truncate().child(name))
         .when(!squeeze && Boolean(c.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))

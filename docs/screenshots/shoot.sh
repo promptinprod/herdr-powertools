@@ -414,7 +414,7 @@ s_sleep() {
   read -r tab terminal < <(printf '%s\n' "$created" | py -c 'import json, sys; d = json.load(sys.stdin); print(d["tab"], d["terminal"])')
   nap 2
   hc label "$terminal" "powertools.sleep=$(py -c 'import json, sys; r, i, n = sys.argv[1:]; print(json.dumps({"app":"claude-code", "id":i, "cwd":r, "argv":["claude", "--resume", i], "since":0, "name":n}))' "$R" "$id" "$name")" >/dev/null
-  hc send "$terminal" " sh '$A/mods/agent-sleep/rest.sh' wait '$name' '$R' claude --resume $id" >/dev/null
+  hc send "$terminal" " sh '$A/mods/agent-sleep/rest.sh' '$name' '$R' claude --resume $id" >/dev/null
   h tab.select "{\"id\":\"$tab\"}"; nap 1; draw 3
   shot agent-sleep
   h tab.close "{\"id\":\"$tab\",\"confirmed\":true}"; h tab.select "{\"id\":\"$T1\"}"

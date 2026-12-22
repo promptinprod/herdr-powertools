@@ -1,6 +1,8 @@
 // What sleep.mjs knows about each agent, with no Herdr and no process of its own, so the tests run
 // it as it is. Every rule here answers "leave it running" when it can't tell.
 
+import { basename } from "node:path";
+
 export const LABEL = "powertools.sleep";
 export const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -29,12 +31,10 @@ export const PROGRAMS = {
   },
 };
 
-const base = (path) => String(path ?? "").split("/").at(-1);
-
 // The options to start the program with again, or null when one of its arguments isn't known here:
 // dropping it would resume the conversation under other settings.
 export function carried(program, argv) {
-  if (base(argv?.[0]) !== program.command) return null;
+  if (basename(argv[0] ?? "") !== program.command) return null;
   const kept = [];
   for (let i = 1; i < argv.length; i++) {
     const option = argv[i].startsWith("--") ? argv[i].split("=", 1)[0] : argv[i];

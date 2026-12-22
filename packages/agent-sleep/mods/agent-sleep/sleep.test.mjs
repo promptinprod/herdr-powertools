@@ -22,7 +22,7 @@ const resumed = () => { t.agent = 0; t.status = { app: "claude-code", state: "id
 if (command === "get") console.log(JSON.stringify(t));
 if (command === "read") console.log(t.screen);
 if (command === "label") for (const l of rest) { const at = l.indexOf("="); if (l.slice(at + 1)) t.labels[l.slice(0, at)] = l.slice(at + 1); else delete t.labels[l.slice(0, at)]; }
-if (command === "send") { t.typed.push((t.draft ?? "") + rest[0]); t.draft = ""; if (rest[0].includes("'wait'")) t.foreground = { pid: 98, argv: ["sh", "/x/rest.sh", "wait"] }; else resumed(); }
+if (command === "send") { t.typed.push((t.draft ?? "") + rest[0]); t.draft = ""; if (rest[0].includes("rest.sh")) t.foreground = { pid: 98, argv: ["sh", "/x/rest.sh"] }; }
 if (command === "keys") { if (rest[0] === "ctrl+c") t.draft = ""; else resumed(); }
 fs.writeFileSync(file, JSON.stringify(t));
 `;
@@ -55,7 +55,7 @@ test("an idle agent sleeps, then Enter resumes it and only then is its conversat
   assert.deepEqual(await h.run("sleep", "--hours", "0.5"), { done: ["t1"], kept: {} });
   assert.equal(h.alive(), false);
   assert.deepEqual(saved(h.read()).argv, ["claude", "--model", "opus", "--resume", id]);
-  assert.match(h.read().typed[0], /rest\.sh' 'wait' 'Fix '\\''it'\\''' /);
+  assert.match(h.read().typed[0], /rest\.sh' 'Fix '\\''it'\\''' /);
   assert.deepEqual(await h.run("resume"), { done: ["t1"], kept: {} });
   assert.equal(h.read().typed.length, 1, "Enter, nothing typed");
   assert.equal(saved(h.read()), null);
@@ -70,7 +70,7 @@ test("a resume that fails keeps the conversation, and can be tried again", { ski
   // As after a restart of the computer: the label and a bare shell, here with a half-typed command.
   h.save({ ...h.read(), draft: "rm -rf old", foreground: { pid: 5, argv: ["/bin/zsh", "-l"] } });
   assert.deepEqual(await h.run("resume"), { done: ["t1"], kept: {} });
-  assert.match(h.read().typed[1], /^ 'sh' .*rest\.sh' 'now' /, "not after the half-typed command");
+  assert.match(h.read().typed[1], /^ 'sh' .*rest\.sh' /, "not after the half-typed command");
   assert.equal(saved(h.read()), null);
 });
 

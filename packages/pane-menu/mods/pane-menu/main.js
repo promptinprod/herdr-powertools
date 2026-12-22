@@ -1,7 +1,7 @@
 // Adapted from the pane branch of Herdr's menu mod (0.1.21, Apache-2.0).
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, theme, keys, window, terminals, spaces, panes, notify, agents, shared, setShared } from "herdr";
+import { run, props, closeOverlay, theme, keys, window, terminals, spaces, panes, notify, shared } from "herdr";
 import { formatShortcut } from "./shortcut.js";
 import { equalizePlan } from "./equalize.js";
 import { readLayoutDocument } from "./document.js";
@@ -13,10 +13,12 @@ function activeTab(pane, all) {
   return { space, tab: clicked.tab, ids: all.filter(p => p.tab === clicked.tab).map(p => p.pane) };
 }
 
-// While Agent Sleep is on: a sleeping agent of this computer, or an idle one. agent-sleep does the rest.
-const sleepable = (term) => Boolean(term) && shared("powertools.features")?.agent_sleep === true
-  && window()?.platform !== "windows" && !term.address.includes("/")
-  && (Boolean(term.labels?.["powertools.sleep"]) || agents().some(a => a.address === term.address && ["idle", "done"].includes(a.status)));
+// While Agent Sleep is on, for an agent of this computer. That mod makes the checks.
+function sleepItem(term) {
+  if (shared("powertools.features")?.agent_sleep !== true || !term || term.address.includes("/")) return [];
+  if (term.labels?.["powertools.sleep"]) return [["Resume agent", "clock", `agent-sleep.resume:${term.address}`, {}]];
+  return term.program?.agent ? [["Sleep agent", "clock", `agent-sleep.sleep:${term.address}`, {}]] : [];
+}
 
 function items(target) {
   const all = panes();
@@ -35,9 +37,7 @@ function items(target) {
       ["Zoom", "square", "pane.zoom", { pane }],
       ...(tab?.ids.length > 1 ? [["Equalize panes", null, "equalize", { pane }]] : []),
     ] : []),
-    ...(sleepable(term) ? [term.labels?.["powertools.sleep"]
-      ? ["Resume agent", null, "sleep", { action: "resume", address: terminal }]
-      : ["Sleep agent", null, "sleep", { action: "sleep", address: terminal }]] : []),
+    ...sleepItem(term),
     ...(term ? [toProgram
       ? ["Use Herdr right-click menu", "terminal", "terminal.right_click", { terminal, to: "menu" }]
       : ["Send right-clicks to pane", "terminal", "terminal.right_click", { terminal, to: "program" }]
@@ -65,11 +65,6 @@ export default class PaneMenu extends View {
   choose(item, cx) {
     if (!item || this.busy) return;
     const [, , name, args] = item;
-    if (name === "sleep") {
-      closeOverlay(this.menu.overlay);
-      setShared("agent-sleep.request", args);
-      return;
-    }
     if (name !== "equalize") {
       closeOverlay(this.menu.overlay);
       run(name, args);
@@ -120,7 +115,7 @@ export default class PaneMenu extends View {
       })
       .children(list.map((item, i) => {
         const [label, icon, name, args] = item;
-        const path = icon ? `mods/workspace-chrome/${icon}.svg` : `mods/pane-menu/${name}.svg`;
+        const path = icon ? `mods/workspace-chrome/${icon}.svg` : "mods/pane-menu/equalize.svg";
         return v_flex()
           .when(i > 0 && name === "pane.close", el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
           .child(h_flex()

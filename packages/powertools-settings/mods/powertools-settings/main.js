@@ -273,14 +273,14 @@ export default class PowerToolsSettings extends View {
   features(t) {
     const prefs = featurePrefs();
     const feature = (key, title, detail) => {
-      const supported = key === "spotify_mini" ? this.platform === "macos" : key !== "agent_sleep" || this.platform !== "windows";
+      const supported = { spotify_mini: this.platform === "macos", agent_sleep: this.platform !== "windows" }[key] ?? true;
       const available = this.available?.[key];
       if (!supported || !available) {
-        const why = !supported ? (key === "agent_sleep" ? "Requires macOS or Linux" : "Requires macOS") : available == null ? "Checking…" : "Not installed";
+        const why = !supported ? `Requires macOS${key === "agent_sleep" ? " or Linux" : ""}` : available == null ? "Checking…" : "Not installed";
         return row(t, title, detail, div().text_size(12).text_color(t.dim).child(why));
       }
       // Agent Sleep stops programs: off until it is turned on.
-      const on = key === "agent_sleep" ? prefs[key] === true : prefs[key] !== false;
+      const on = prefs[key] ?? key !== "agent_sleep";
       return row(t, title, detail, toggle(t, "feature-" + key, title, on, () => this.setFeature(key, !on)));
     };
     const seconds = intervals.some(([value]) => value === prefs.stats_interval) ? prefs.stats_interval : "10";

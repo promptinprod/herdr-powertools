@@ -20,7 +20,7 @@ Store the conversation in the terminal's label before the program stops. It outl
 
 ## Built from
 
-Install `mods/agent-sleep/` and give it a 0 px block with `{ "mod": "agent-sleep" }`, hidden in the layout file. Set shared `powertools.features.agent_sleep` to `true` to turn it on and `agent_sleep_hours` (a string) to the delay. The Power Tools status row shows the block while it is on. `sleep.mjs` needs Node.js, and `lsof` on macOS. Reading Codex's and Antigravity's databases needs Node.js 22.5 or the `sqlite3` command.
+Install `mods/agent-sleep/` and give it a 0 px block with `{ "mod": "agent-sleep" }`, hidden in the layout file. Set shared `powertools.features.agent_sleep` to `true` to turn it on and `agent_sleep_hours` (a string) to the delay. The Power Tools status row shows the block while it is on. `sleep.mjs` needs Node.js, and for Codex and Antigravity the `lsof` and `sqlite3` commands.
 
 ## Watch out
 

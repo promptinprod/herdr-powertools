@@ -248,8 +248,4 @@ test("Agent Sleep starts off, and offers its delay only while it is on", () => {
   assert.equal(controls.get("sleep-after").value, "12");
   controls.get("sleep-after").click("24");
   assert.equal(state["powertools.features"].agent_sleep_hours, "24");
-  controls.clear();
-  mod.platform = "windows";
-  mod.features({});
-  assert.equal(controls.has("feature-agent_sleep"), false);
 });

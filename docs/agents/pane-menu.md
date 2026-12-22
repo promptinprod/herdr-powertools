@@ -12,4 +12,4 @@ The mod keeps no state between openings. The action changes weights within the c
 
 In an isolated Herdr 0.1.21 window, a staged menu action balanced an uneven terminal beside a terminal and a stacked editor. The saved weights were 1:2 across the columns and 1:1 across the stack. The same action revealed and balanced the tab from zoom. The screenshot sandbox opened the popup with the same props Herdr sends on a terminal right-click. Physical mouse and keyboard input were not exercised.
 
-While `agent_sleep` in shared `powertools.features` is true, an idle or done agent of this computer gets **Sleep agent**, and a terminal with the label `powertools.sleep` **Resume agent** (`sleepable()`). The menu only sets shared `agent-sleep.request`: the checks are `agent-sleep`'s.
+While `agent_sleep` in shared `powertools.features` is true, an agent of this computer gets **Sleep agent**, and a terminal with the label `powertools.sleep` **Resume agent** (`sleepItem()`). They run `agent-sleep`'s commands with the terminal's address. That mod makes the checks.

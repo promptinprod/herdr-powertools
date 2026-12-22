@@ -1,14 +1,14 @@
 // Puts idle agents to sleep and resumes them, for main.js and by hand:
 //
 //   node sleep.mjs sleep [--dry] [--hours H] [--max N] t8 t14
-//   node sleep.mjs resume [--dry] t8
+//   node sleep.mjs resume t8
 //
 // Prints { done: [address], kept: { address: why } }. To sleep, an agent's program is stopped and
 // rest.sh waits in its shell. The conversation is in the terminal's label before the program
 // stops, and leaves it only once the resumed agent has been seen running.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,26 +40,10 @@ async function until(ms, test) {
   return false;
 }
 
-async function rows(file, sql, value) {
-  if (!existsSync(file)) return [];
-  let Database;
-  process.removeAllListeners("warning"); // node:sqlite says it is experimental
-  try { Database = (await import("node:sqlite")).DatabaseSync; } catch { /* Node before 22.5 */ }
-  if (!Database) {
-    return JSON.parse(run("sqlite3", ["-readonly", "-json", file, sql.replace("?", `'${value.replaceAll("'", "''")}'`)]).trim() || "[]");
-  }
-  const db = new Database(file, { readOnly: true });
-  try { return db.prepare(sql).all(value); } finally { db.close(); }
-}
-
-function openFiles(pid) {
-  if (process.platform !== "linux") return run("lsof", ["-p", String(pid), "-Fn"]);
-  return readdirSync(`/proc/${pid}/fd`).map((fd) => {
-    try { return readlinkSync(`/proc/${pid}/fd/${fd}`); } catch { return ""; }
-  }).join("\n");
-}
-
-const idsIn = (text, pattern) => [...new Set([...text.matchAll(pattern)].map((m) => m[1]))];
+const rows = (file, sql) => JSON.parse(run("sqlite3", ["-readonly", "-json", "-cmd", ".timeout 1000", file, sql]).trim() || "[]");
+const text = (value) => `'${value.replaceAll("'", "''")}'`;
+// The conversations a program holds a file open for.
+const openIds = (pid, pattern) => [...new Set([...run("lsof", ["-p", String(pid), "-Fn"]).matchAll(pattern)].map((m) => m[1]))];
 const only = (list) => {
   if (list.length !== 1) throw new Kept("its conversation can't be identified");
   return list[0];
@@ -77,21 +61,21 @@ const FIND = {
 
   // Codex holds its conversation's log open. Under its shared daemon it doesn't: then the
   // terminal's title and folder have to name one conversation, and only one.
-  async codex(t, pid) {
+  codex(t, pid) {
     const cwd = t.foreground.cwd;
     const title = (t.title ?? "").replace(/ \| [^|]*$/, "").replace(/^[^\p{L}\p{N}_(\[«"']+/u, "").trim();
-    const open = idsIn(openFiles(pid), /\/rollout-[^/\n]*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl/g);
-    const found = await rows(join(CODEX, "state_5.sqlite"),
-      "select id, name, rollout_path from threads where cwd = ? and archived = 0 and source not like '{%'", cwd);
+    const open = openIds(pid, /\/rollout-[^/\n]*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl/g);
+    const found = rows(join(CODEX, "state_5.sqlite"),
+      `select id, name, rollout_path from threads where cwd = ${text(cwd)} and archived = 0 and source not like '{%'`);
     const one = only(found.filter((r) => (open.length ? open.includes(r.id) : title && r.name === title)));
     only(existsSync(one.rollout_path) ? [one] : []);
     return { id: one.id, name: one.name || title, cwd };
   },
 
-  async antigravity(t, pid) {
-    const open = idsIn(openFiles(pid), /\/antigravity-cli\/brain\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/g);
-    const known = (await Promise.all(open.map((id) => rows(join(AGY, "conversation_summaries.db"),
-      "select conversation_id, title, parent_conversation_id, not_fully_idle from conversation_summaries where conversation_id = ?", id)))).flat();
+  antigravity(t, pid) {
+    const open = openIds(pid, /\/antigravity-cli\/brain\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/g);
+    const known = rows(join(AGY, "conversation_summaries.db"),
+      `select conversation_id, title, parent_conversation_id, not_fully_idle from conversation_summaries where conversation_id in (${open.map(text)})`);
     if (known.some((k) => k.not_fully_idle)) throw new Kept("it works in the background");
     // Its sub-agents' conversations are open too: theirs have a parent.
     const root = only(known.length === open.length ? known.filter((k) => !k.parent_conversation_id) : []);
@@ -103,9 +87,15 @@ const FIND = {
 const isFolder = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 const bareShell = (t) => t.foreground?.pid === t.pid && SHELLS.includes(basename(t.argv[0]).replace(/^-/, ""));
 const resting = (t) => Boolean(t.foreground?.argv?.some((a) => basename(a) === "rest.sh"));
-function typeRest(address, mode, s) {
+// Out of the alternate screen, the keyboard and mouse modes and bracketed paste, cursor shown.
+const RESET = "\x1b[?1049l\x1b[<99u\x1b[>4;0m\x1b[?2004l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?25h";
+
+async function rest(address, s) {
+  // Codex stopped this way leaves its modes on, and the shell would read Ctrl+C as text.
+  try { appendFileSync(`/dev/${run("ps", ["-o", "tty=", "-p", String(get(address).pid)]).trim()}`, RESET); } catch { /* the wait below tells */ }
   hc("keys", address, "ctrl+c"); // a half-typed command would run with this one as its arguments
-  hc("send", address, ` ${["sh", REST, mode, s.name, s.cwd, ...s.argv].map(quote).join(" ")}`);
+  hc("send", address, ` ${["sh", REST, s.name, s.cwd, ...s.argv].map(quote).join(" ")}`);
+  return until(STOP_MS, () => resting(get(address)));
 }
 
 async function sleep(address, { hours, dry }) {
@@ -118,7 +108,7 @@ async function sleep(address, { hours, dry }) {
   if (pid === t.pid || !SHELLS.includes(basename(t.argv[0]).replace(/^-/, ""))) throw new Kept("no shell behind it to come back to");
   const options = carried(program, t.foreground.argv);
   if (!options) throw new Kept("its options can't be carried over");
-  const { id, name, cwd } = await FIND[app](t, pid);
+  const { id, name, cwd } = FIND[app](t, pid);
   if (!UUID.test(id)) throw new Kept("its conversation can't be identified");
   const argv = [t.foreground.argv[0], ...program.start(id, options)];
   if (!isFolder(cwd)) throw new Kept("its folder is gone");
@@ -135,27 +125,24 @@ async function sleep(address, { hours, dry }) {
   hc("label", address, `${LABEL}=${JSON.stringify(saved)}`);
   process.kill(pid, "SIGTERM");
   if (!await until(STOP_MS, () => bareShell(get(address)))) throw new Kept("it was asked to stop and hasn't yet");
-  typeRest(address, "wait", saved);
-  if (!await until(STOP_MS, () => resting(get(address)))) throw new Kept("it stopped, but its tab isn't waiting: use Resume");
+  if (!await rest(address, saved)) throw new Kept("it stopped, but its tab isn't waiting: use Resume");
 }
 
-async function resume(address, { dry }) {
+async function resume(address) {
   const t = get(address), saved = savedSleep(t.labels);
   if (!saved) throw new Kept("not asleep");
   const awake = () => get(address).status?.app === saved.app;
   if (!awake()) {
-    const waits = resting(t);
-    if (!waits && !bareShell(t)) throw new Kept("another program is running in its terminal");
+    if (!resting(t) && !bareShell(t)) throw new Kept("another program is running in its terminal");
     if (!isFolder(saved.cwd)) throw new Kept("its folder is gone");
-    if (dry) return;
     // After a restart, or a resume that failed, only the shell is left.
-    if (waits) hc("keys", address, "enter");
-    else typeRest(address, "now", saved);
+    if (!resting(t) && !await rest(address, saved)) throw new Kept("its shell didn't answer");
+    hc("keys", address, "enter");
     if (!await until(START_MS, awake)) throw new Kept("it didn't start");
-    await pause(SETTLED_MS);
-    if (!awake()) throw new Kept("it ended right after it started");
   }
-  if (!dry) hc("label", address, `${LABEL}=`);
+  await pause(SETTLED_MS);
+  if (!awake()) throw new Kept("it ended right after it started");
+  hc("label", address, `${LABEL}=`);
 }
 
 export async function main([action, ...args]) {

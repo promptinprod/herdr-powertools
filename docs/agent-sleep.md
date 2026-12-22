@@ -4,7 +4,7 @@ An idle agent keeps its memory: several hundred MB for a Claude Code process, be
 
 It is **off** until you turn on **Agent Sleep** in Power Tools Settings → Features. **Sleep after** sets how long an agent must be idle: 4 hours, 12 (the default), 24, or 3 days.
 
-It works with Claude Code, Codex and Antigravity, for terminals of this computer, on macOS and Linux. It needs [Node.js](https://nodejs.org); for Codex and Antigravity, Node.js 22.5 or the `sqlite3` command.
+It works with Claude Code, Codex and Antigravity, for terminals of this computer, on macOS and Linux. It needs [Node.js](https://nodejs.org); for Codex and Antigravity, also the `lsof` and `sqlite3` commands, which macOS has.
 
 ## What you see
 

@@ -9,16 +9,16 @@ function setup(over = {}) {
   const h = { agents: [], terminals: [], active: "tab-x", shared: { "powertools.features": { agent_sleep: true } }, calls: [], notes: [], kept: {}, timers: [], ...over };
   const { cx, settle } = events();
   cx.timer.every = (ms, fn) => h.timers.push([ms, () => fn(cx)]);
-  const commands = [];
+  const commands = over.commands ?? [];
   const mod = view(new URL("main.js", import.meta.url), {
     agents: () => h.agents, terminals: () => h.terminals, appHome: () => "/home", checking: () => false, focused: () => ({ terminal: "t1" }),
     nextCommand: () => commands.length ? Promise.resolve(commands.shift()) : new Promise(() => {}),
-    notify: (n) => h.notes.push({ ...n }), shared: (k) => h.shared[k], setShared: (k, v) => { h.shared[k] = v; },
+    notify: (n) => h.notes.push({ ...n }), shared: (k) => h.shared[k],
     panes: () => [...h.agents, ...h.terminals].map((t) => ({ tab: `tab-${t.address}`, terminal: t.address })),
     spaces: () => [{ active: true, tabs: [{ id: h.active, active: true }] }], window: () => ({ visible: true, platform: h.platform ?? "macos" }),
     exec: async (_node, [, ...args]) => { h.calls.push(args); return { code: 0, stdout: JSON.stringify({ done: [], kept: h.kept }) }; },
   });
-  mod.busy = new Set(); mod.stay = new Set(); mod.back = new Map(); mod.tab = null;
+  mod.init(null, { ...cx, spawn: (fn) => { fn(cx); } }); // settle() would wait for its command loop
   return { ...h, h, mod, tick: async () => { mod.tick(cx); await settle(); }, sweep: async () => { mod.sweep(cx); await settle(); } };
 }
 const asleep = (address) => ({ address, labels: { [LABEL]: "{}" } });
@@ -55,12 +55,16 @@ test("staying on a tab resumes its agent once, passing through doesn't", async (
 });
 
 test("an agent put to sleep by hand stays asleep until its tab is left", async () => {
-  const s = setup({ terminals: [{ address: "t1" }], active: "tab-t1" });
-  s.h.shared["agent-sleep.request"] = { action: "sleep", address: "t1" };
-  await s.tick();
+  const s = setup({ terminals: [{ address: "t1" }], active: "tab-t1", commands: ["sleep:t1"] });
+  await new Promise(setImmediate); await s.tick();
   assert.deepEqual(s.calls, [["sleep", "t1"]]);
-  assert.equal(s.h.shared["agent-sleep.request"], null);
   s.terminals[0].labels = { [LABEL]: "{}" };
   await s.tick(); await s.tick();
   assert.equal(s.calls.length, 1);
+});
+
+test("an agent resumed with Enter has its label checked off, without a notification", async () => {
+  const s = setup({ agents: [agent("t1")], terminals: [asleep("t1")], kept: { t1: "it ended right after it started" } });
+  await s.tick();
+  assert.deepEqual([s.calls, s.notes], [[["resume", "t1"]], []]);
 });
