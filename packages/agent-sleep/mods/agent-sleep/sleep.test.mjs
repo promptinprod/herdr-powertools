@@ -48,7 +48,7 @@ function setup(t, over = {}) {
   for (const program of ["hc", "zsh"]) chmodSync(join(root, "bin", program), 0o755);
   const save = (terminal) => writeFileSync(file, JSON.stringify(terminal));
   const read = () => JSON.parse(readFileSync(file, "utf8"));
-  save({ state: "live", pid: 5, argv: [join(root, "bin", "zsh"), "-l"], agent: agent.pid, typed: [], labels: {}, screen: "❯ ", status_ms: Date.now() - 3600000,
+  save({ state: "live", pid: 5, argv: [join(root, "bin", "zsh"), "-l"], agent: agent.pid, typed: [], labels: {}, screen: "❯ \n────", status_ms: Date.now() - 3600000,
     status: { app: "claude-code", state: "idle" }, foreground: { pid: agent.pid, cwd: work, argv: ["claude", "--model", "opus"] }, ...over.terminal });
   const run = async (...args) => JSON.parse((await promisify(execFile)(process.execPath, [helper, ...args, "t1"], { env: app })).stdout);
   const alive = () => { try { process.kill(agent.pid, 0); return true; } catch { return false; } };

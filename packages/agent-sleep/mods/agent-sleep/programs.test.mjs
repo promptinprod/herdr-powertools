@@ -33,7 +33,11 @@ test("only an input line seen empty counts as empty", () => {
   assert.equal(inputEmpty("❯ \n\n  third line\n────\n status", claude), false);
   assert.equal(inputEmpty("› \n  second line\n\n  status", codex), false);
   assert.equal(inputEmpty("› Ask Codex to do anything\n\n  status", codex), true);
-  assert.equal(inputEmpty("❯ an older prompt\nreply\n❯ ", claude), true);
+  assert.equal(inputEmpty("❯ an older prompt\nreply\n❯ \n────", claude), true);
+  assert.equal(inputEmpty("❯ ", claude), false, "no border seen under it");
+  assert.equal(inputEmpty("› \n\n  a draft after an empty line\n\n  status", codex), false);
+  assert.equal(inputEmpty(">\n────\n? status", agy), true);
+  for (const program of [claude, agy]) assert.equal(inputEmpty(`${program.mark}   │ a draft\n────`, program), false, "a bar in a draft");
   assert.equal(inputEmpty("❯ half a senten", claude), false);
   assert.equal(inputEmpty("❯ 1. Yes\n  2. No", claude), false, "a question");
   assert.equal(inputEmpty("no input line", claude), false);
@@ -49,6 +53,10 @@ test("what the agent started counts as running, its own helpers don't", () => {
   assert.equal(under(" 11 10 caffeinate -i make"), "caffeinate -i make");
   assert.equal(under(" 11 10 /bin/zsh -c npm run dev", " 12 11 node vite"), "/bin/zsh -c npm run dev");
   assert.equal(under(" 11 10 /bin/zsh -c cd mcp && npm run dev"), "/bin/zsh -c cd mcp && npm run dev", "a folder called mcp");
+  assert.equal(under(" 11 10 node /w/mcp/dev-server.js"), "node /w/mcp/dev-server.js", "with no shell too");
+  for (const own of ["npx -y @scope/mcp@1.2 --port 1", "uvx mcp-server-x", "/opt/bin/x-mcp-server stdio", "/opt/x/bin/sourcekit-lsp", "node /x/.bin/typescript-language-server --stdio",
+    "/x/codex-code-mode-host --listen", "/usr/bin/git -c protocol.ext.allow=never fetch"]) assert.equal(under(` 11 10 ${own}`), null, own);
+  for (const other of ["npx vite mcp", "tail -f /w/mcp.log", "node /w/mcp.js", "/w/language-server/run", "vite --open language-server"]) assert.equal(under(` 11 10 ${other}`), other);
   assert.equal(under(" 11 10 vite --port 3000"), "vite --port 3000");
   assert.equal(under(" 11 9 vite"), null, "another program's");
 });

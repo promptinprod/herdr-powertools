@@ -67,25 +67,26 @@ export function inputEmpty(screen, { mark, hint }) {
   // Text can start on a later line. The input goes down to its border, or else to a blank line.
   const below = lines.slice(at + 1), border = below.findIndex((l) => /^\s*─{3}/.test(l));
   if (below.slice(0, border < 0 ? 1 : border).some((l) => l.trim())) return false;
-  const line = lines[at];
-  // Codex can draw a side panel after a bar.
-  const text = line.slice(mark.length).replaceAll("\u00a0", " ").replace(/\s{2,}│.*/, "").trim();
+  const text = lines[at].slice(mark.length).replaceAll("\u00a0", " ").trim();
+  // With no border, text can follow further down: only the hint shows that there is none. Codex can
+  // draw a side panel after it, behind a bar.
+  if (border < 0) return hint !== "" && text.replace(/\s{2,}│.*/, "") === hint;
   return text === "" || text === hint;
 }
 
-// The agents' own helpers, which stop with them and come back with them.
-const HELPER = /\bmcp\b|\/codex-code-mode-host |sourcekit-lsp|language-server|\/git -c protocol\.ext\.allow=never /;
+// The agents' own helpers, which stop with them and come back with them. Told by the name of the
+// program, or of the package or command it was given to run, never by a folder or another argument.
+const HELPER = /^(?:\S*\/)?(?:codex-code-mode-host|sourcekit-lsp|git -c protocol\.ext\.allow=never|(?:(?:npm exec|npx|uvx|bunx)(?: -\S+)* (?:@[^\s/]+\/)?)?[^\s/]*(?:\bmcp\b|language-server)[^\s/]*|node \S*\/[^\s/.]*(?:\bmcp\b|language-server)[^\s/.]*)(?: |$)/;
 // Claude Code keeps the Mac awake for five minutes after each turn.
 const AWAKE = /^caffeinate -i -t \d+$/;
 const MCP_SHELL = /^\/bin\/sh -c exec 3<&0;/;
-const SHELL = /^(?:\S*\/)?(?:sh|bash|zsh|dash|ksh|fish)\s/;
 
 // The command of something the agent started that still runs, or null. `list`: [{ pid, parent,
 // command }]. A helper is told by the agent's direct child, and what is under it goes with it. A
 // shell never is one, whatever its text says: a dev server runs under it.
 export function stillRunning(list, pid) {
   const child = list.find((p) => p.parent === pid && !MCP_SHELL.test(p.command) && !AWAKE.test(p.command)
-    && (SHELL.test(p.command) || !HELPER.test(p.command)));
+    && !HELPER.test(p.command));
   return child?.command ?? null;
 }
 
