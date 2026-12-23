@@ -76,7 +76,7 @@ export function inputEmpty(screen, { mark, hint }) {
 
 // The agents' own helpers, which stop with them and come back with them. Told by the name of the
 // program, or of the package or command it was given to run, never by a folder or another argument.
-const HELPER = /^(?:\S*\/)?(?:codex-code-mode-host|sourcekit-lsp|git -c protocol\.ext\.allow=never|(?:(?:npm exec|npx|uvx|bunx)(?: -\S+)* (?:@[^\s/]+\/)?)?[^\s/]*(?:\bmcp\b|language-server)[^\s/]*|node \S*\/[^\s/.]*(?:\bmcp\b|language-server)[^\s/.]*)(?: |$)/;
+const HELPER = /^(?:\S*\/)?(?:codex-code-mode-host|sourcekit-lsp|git -c protocol\.ext\.allow=never|(?:(?:npm exec|npx|uvx|bunx)(?: -\S+)* (?:@[^\s/]+\/)?)?[^\s/]*(?:\bmcp\b|language-server)[^\s/]*|node \S*\/\.?bin\/[^\s/.]*(?:\bmcp\b|language-server)[^\s/.]*)(?: |$)/;
 // Claude Code keeps the Mac awake for five minutes after each turn.
 const AWAKE = /^caffeinate -i -t \d+$/;
 const MCP_SHELL = /^\/bin\/sh -c exec 3<&0;/;

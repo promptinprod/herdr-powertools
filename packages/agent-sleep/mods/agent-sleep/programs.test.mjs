@@ -54,9 +54,9 @@ test("what the agent started counts as running, its own helpers don't", () => {
   assert.equal(under(" 11 10 /bin/zsh -c npm run dev", " 12 11 node vite"), "/bin/zsh -c npm run dev");
   assert.equal(under(" 11 10 /bin/zsh -c cd mcp && npm run dev"), "/bin/zsh -c cd mcp && npm run dev", "a folder called mcp");
   assert.equal(under(" 11 10 node /w/mcp/dev-server.js"), "node /w/mcp/dev-server.js", "with no shell too");
-  for (const own of ["npx -y @scope/mcp@1.2 --port 1", "uvx mcp-server-x", "/opt/bin/x-mcp-server stdio", "/opt/x/bin/sourcekit-lsp", "node /x/.bin/typescript-language-server --stdio",
+  for (const own of ["npx -y @scope/mcp@1.2 --port 1", "uvx mcp-server-x", "/opt/bin/x-mcp-server stdio", "/opt/x/bin/sourcekit-lsp", "node /x/.bin/typescript-language-server --stdio", "node /opt/bin/x-mcp",
     "/x/codex-code-mode-host --listen", "/usr/bin/git -c protocol.ext.allow=never fetch"]) assert.equal(under(` 11 10 ${own}`), null, own);
-  for (const other of ["npx vite mcp", "tail -f /w/mcp.log", "node /w/mcp.js", "/w/language-server/run", "vite --open language-server"]) assert.equal(under(` 11 10 ${other}`), other);
+  for (const other of ["npx vite mcp", "tail -f /w/mcp.log", "node /w/mcp.js", "node /w/mcp", "node /x/my-mcp/dist/index.js", "/w/language-server/run", "vite --open language-server"]) assert.equal(under(` 11 10 ${other}`), other);
   assert.equal(under(" 11 10 vite --port 3000"), "vite --port 3000");
   assert.equal(under(" 11 9 vite"), null, "another program's");
 });

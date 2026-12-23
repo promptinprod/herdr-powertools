@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,23 +29,25 @@ if (command === "keys") { if (rest[0] === "ctrl+c") t.draft = ""; else resumed()
 fs.writeFileSync(file, JSON.stringify(t));
 `;
 
-function setup(t, over = {}) {
+async function setup(t, over = {}) {
   const root = mkdtempSync(join(tmpdir(), "agent-sleep-"));
   // Herdr, which runs the helper, and the core, which starts terminals, each have variables of their own.
   const core = { HOME: root, PATH: `${join(root, "bin")}:${process.env.PATH}`, CORE_ONLY: "1" };
   const app = { HOME: root, PATH: core.PATH, COMMAND_MODE: "unix2003", XPC_FLAGS: "0x0", __CFBundleIdentifier: "app", CLAUDE_CONFIG_DIR: join(root, "claude"),
     FAKE_TERMINAL: join(root, "terminal.json"), FAKE_CORE: JSON.stringify(core), AGENT_SLEEP_SETTLED_MS: "0" };
+  const profile = { GREETING: "two\nlines, é", HEADERS: "Authorization: Basic ZmFrZTpvbmU=" };
   // Node.js as the agent: macOS hides the variables of its own programs (`sleep`).
-  const agent = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore", env: { ...core, GREETING: "two\nlines, é", ...over.env } });
-  agent.unref();
+  const agent = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000); console.log()"], { stdio: ["ignore", "pipe", "ignore"], env: { ...core, ...profile, ...over.env } });
   t.after(() => { agent.kill("SIGKILL"); rmSync(root, { recursive: true, force: true }); });
+  // While a program starts, `ps` on macOS shows the kernel's own strings after its variables (`stack_guard=...`).
+  await once(agent.stdout, "data");
   const work = join(root, "it's work"), claude = join(root, "claude"), file = join(root, "terminal.json");
   const project = join(claude, "projects", work.replace(/[^A-Za-z0-9]/g, "-"));
   for (const dir of [work, project, join(claude, "sessions"), join(root, "bin")]) mkdirSync(dir, { recursive: true });
   writeFileSync(join(claude, "sessions", `${agent.pid}.json`), JSON.stringify({ pid: agent.pid, sessionId: id, cwd: work, name: "Fix 'it'" }));
   writeFileSync(join(project, `${id}.jsonl`), over.transcript ?? "{}\n");
   writeFileSync(join(root, "bin", "hc"), HC);
-  writeFileSync(join(root, "bin", "zsh"), `#!/bin/sh\nprintf 'no line break, A=b'\nexport GREETING='two\nlines, é'\nshift\neval "$1"\n`);
+  writeFileSync(join(root, "bin", "zsh"), `#!/bin/sh\nprintf 'no line break, A=b'\nexport GREETING='${profile.GREETING}' HEADERS='${profile.HEADERS}'\nshift\neval "$1"\n`);
   for (const program of ["hc", "zsh"]) chmodSync(join(root, "bin", program), 0o755);
   const save = (terminal) => writeFileSync(file, JSON.stringify(terminal));
   const read = () => JSON.parse(readFileSync(file, "utf8"));
@@ -57,7 +60,7 @@ function setup(t, over = {}) {
 const saved = (terminal) => JSON.parse(terminal.labels["powertools.sleep"] ?? "null");
 
 test("an idle agent sleeps, then Enter resumes it and only then is its conversation forgotten", { skip }, async (t) => {
-  const h = setup(t);
+  const h = await setup(t);
   assert.deepEqual(await h.run("sleep", "--hours", "0.5"), { done: ["t1"], kept: {} });
   assert.equal(h.alive(), false);
   assert.deepEqual(saved(h.read()).argv, ["claude", "--model", "opus", "--resume", id]);
@@ -68,7 +71,7 @@ test("an idle agent sleeps, then Enter resumes it and only then is its conversat
 });
 
 test("a resume that fails keeps the conversation, and can be tried again", { skip }, async (t) => {
-  const h = setup(t);
+  const h = await setup(t);
   await h.run("sleep");
   h.save({ ...h.read(), foreground: { pid: 97, argv: ["vim"] } });
   assert.equal((await h.run("resume")).kept.t1, "another program is running in its terminal");
@@ -87,11 +90,12 @@ test("in doubt, the agent is left running and nothing is written", { skip }, asy
     ["its input may hold text", { terminal: { screen: "❯ wait, also" } }],
     ["it has a scheduled task", { transcript: '{"name":"CronCreate"}\n' }],
     ["its environment variable ANTHROPIC_BASE_URL isn't the one a new shell has", { env: { ANTHROPIC_BASE_URL: "http://localhost:1" } }],
+    ["one of its environment variables isn't the one a new shell has", { env: { HEADERS: "Authorization: Basic ZmFrZTp0d28=" } }],
     ["no shell behind it to come back to", { terminal: { argv: ["claude"] } }],
     ["not an agent that can sleep", { terminal: { status: { app: "other", state: "idle" } } }],
   ];
   for (const [why, over, ...args] of cases) {
-    const h = setup(t, over);
+    const h = await setup(t, over);
     assert.deepEqual(await h.run("sleep", ...args), { done: [], kept: { t1: why } });
     assert.equal(h.alive(), true, why);
     assert.deepEqual([h.read().labels, h.read().typed], [{}, []], why);
@@ -99,7 +103,7 @@ test("in doubt, the agent is left running and nothing is written", { skip }, asy
 });
 
 test("a dry run stops nothing", { skip }, async (t) => {
-  const h = setup(t);
+  const h = await setup(t);
   assert.deepEqual(await h.run("sleep", "--dry"), { done: ["t1"], kept: {} });
   assert.equal(h.alive(), true);
   assert.deepEqual(h.read().labels, {});

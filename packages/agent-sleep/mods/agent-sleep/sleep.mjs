@@ -132,7 +132,9 @@ async function sleep(address, { hours, dry }) {
   const both = [variables(pid).replace(t.foreground.argv.join(" "), ""), shellVariables(t.argv)];
   if (!both.every((v) => v.includes(" PATH="))) throw new Kept("its environment variables can't be read");
   const variable = ownVariable(...both);
-  if (variable) throw new Kept(`its environment variable ${variable} isn't the one a new shell has`);
+  // `ps` doesn't show where a value ends: this can be a piece of one, such as the key after
+  // "Authorization: Basic ". Only capitals around an underscore, which such a key can't have, are shown.
+  if (variable) throw new Kept(`${/^[A-Z][A-Z0-9]*_[A-Z0-9_]+$/.test(variable) ? `its environment variable ${variable}` : "one of its environment variables"} isn't the one a new shell has`);
 
   // Last, as close to the stop as can be: what the person or the agent may have changed since.
   if (stillRunning(processes(run("ps", ["-Ao", "pid=,ppid=,command="])), pid)) throw new Kept("something it started is still running");

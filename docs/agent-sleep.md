@@ -24,7 +24,7 @@ An agent is also left running, by hand too, when anything is in doubt:
 | Check | How |
 |---|---|
 | Unsent text in its input | The last input line on its screen must be seen empty, or hold exactly the program's own hint. Any other text, a suggestion too, keeps it running. |
-| Something it started | Every direct child process counts, except the agent's own helpers (MCP and language servers). A shell always counts. What an agent detached completely isn't seen, and stopping the agent doesn't stop it. |
+| Something it started | Every direct child process counts, except the agent's own helpers (MCP and language servers), told by their program's name. An MCP server that Codex or Antigravity runs as a script, such as `node my-mcp/dist/index.js`, isn't recognized and keeps the agent running. A shell always counts. What an agent detached completely isn't seen, and stopping the agent doesn't stop it. |
 | A scheduled task | A Claude Code conversation that ever scheduled one. |
 | Its conversation | Claude Code: its session file for that process. Codex: the log it holds open, else the one conversation with its title and folder. Antigravity: the conversation it holds open. Exactly one must match. |
 | Its options | The model, permissions and other known options are used again. An option it doesn't know, or a prompt on the command line, keeps it running. |
