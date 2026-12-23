@@ -1,6 +1,6 @@
 # Issues
 
-The open GitHub issues of the project you are in, in the right panel: what is ready to start, what waits on what, and what each one says. Copy one for an agent without opening a browser. The panel reads with [`gh`](https://cli.github.com), which must be installed and signed in (`gh auth login`). It writes nothing to GitHub.
+The open GitHub issues of the project you are in, in the right panel: what is ready to start, what waits on what, and what each one says. Copy one for an agent without opening a browser. The panel reads with [`gh`](https://cli.github.com), which must be installed and signed in (`gh auth login`). It writes to GitHub only what you change in an unfolded issue: its priority, its labels, and its title and description.
 
 ![The Issues panel grouped by what is ready to start and what waits, beside an agent at work](images/issues.webp)
 
@@ -25,6 +25,16 @@ The open GitHub issues of the project you are in, in the right panel: what is re
 - **Copy for agent** copies an unfolded issue's title, description and URL, ready to paste into an agent's prompt. Characters that a terminal would act on are left out. On a public repository anyone can write an issue: read one from a stranger before an agent does.
 - **Open on GitHub** shows it in the browser.
 
+## Change an issue
+
+An unfolded issue can be changed from the panel, as your `gh` login. GitHub decides what that login may change: labels need at least triage access to the repository, and the title and description write access unless you wrote the issue. When it refuses, the issue says why. A priority change is an add and a remove: if GitHub refuses the second, the first stays, and the panel reads the issue again to show what GitHub has.
+
+- **Priority** sets P0 to P3, or None. It adds the repository's own label for that level, such as `P1` or `high priority`, and removes the issue's other priority labels. Only the levels the repository has labels for are offered. A repository without any priority label is offered all four, and the panel asks before it creates the one you pick (`priority:P0` to `priority:P3`).
+- **Edit labels** lists the repository's other labels. Click one to add or remove it, or type to narrow the list. Enter adds the one typed in full. For a name the repository doesn't have, Enter or **+ Create** makes the label and adds it, after you confirm with **Create label**. A new priority label replaces the issue's other one. The refresh button reads the list again.
+- **Edit** turns the title and description into fields. **Save**, Cmd+Enter (Ctrl+Enter on Windows and Linux) or Enter in the title writes them to GitHub, and **Cancel** drops them. Only what you changed is written, so a description you left alone stays exactly as it was. If the issue was changed on GitHub after you began, nothing is saved: copy your text, cancel, refresh and edit again. That check is made just before saving, and GitHub has no way to save only if nothing changed, so a change someone saves in that same moment is still overwritten. Text you type while a save runs stays in the fields. Several issues can be edited at once, each with its own draft. Going to another repository, or to the same one on another machine, drops what you haven't saved. Another folder of the same repository doesn't. When the panel can't look the repository up, for example without a network, your text is out of sight and comes back with the repository.
+
+A change shows at once, and the panel then reads GitHub again. Nothing else is written: no comments, assignees or change of state, and no change to a label that exists.
+
 ## Keys
 
 With the panel open, Cmd+Alt+Right goes to it as to a pane (Herdr's `pane.go`), and so does a click on an issue or a group. A border marks the row the keys act on. They act only while the list has the keyboard.
@@ -43,7 +53,7 @@ With the panel open, Cmd+Alt+Right goes to it as to a pane (Herdr's `pane.go`), 
 
 ## When it reads
 
-While it is on screen and Herdr is the active app: every five minutes, when you go to another project, a few seconds after a commit, merge, pull or push moves a branch, and on the refresh button or **Issues: Refresh** in the command palette. Otherwise it starts nothing by itself, and catches up when you come back. A refresh you asked for is finished even if you hide the panel meanwhile. With **Issues** turned off nothing runs at all. Going back to a project seen before shows its issues at once, as that machine's `gh` last read them. Once GitHub says that your login can't see a repository, its issues are gone from the panel too.
+While it is on screen and Herdr is the active app: every five minutes, when you go to another project, a few seconds after a commit, merge, pull or push moves a branch, and on the refresh button or **Issues: Refresh** in the command palette. Otherwise it starts nothing by itself, and catches up when you come back. A refresh you asked for is finished even if you hide the panel meanwhile. With **Issues** turned off nothing runs at all, but a change you clicked before that is still finished. Going back to a project seen before shows its issues at once, as that machine's `gh` last read them. Once GitHub says that your login can't see a repository, its issues are gone from the panel too.
 
 After changing a project's remote, refresh once from any folder in the checkout. This updates all its folders on that machine. Until then the panel keeps reading the old repository.
 

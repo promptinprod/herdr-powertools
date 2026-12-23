@@ -15,7 +15,7 @@
 // switch is off.
 
 import { panes, spaces, focused, layoutOptions, machines } from "herdr";
-import { tree, labelsOf, nameUnder, helperChoices, helpersOf, kidStatus, agentRow, subRow, RANK } from "./agent-row.js";
+import { labelsOf, nameUnder, helperChoices, helpersOf, kidStatus, agentRow, subRow, RANK } from "./agent-row.js";
 import { openAgentMenu } from "./agent-menu.js";
 import * as pins from "./agent-pins.js";
 import * as alias from "./alias.js";
@@ -46,10 +46,15 @@ function blockedParents(all, listed) {
 
 // One snapshot for the badges, folded folders, rail and optional rows. A blocked helper
 // raises the space's urgency without changing the agent's own status or adding to its count.
-export function agentSnapshot(raw, all, unread) {
+// `unified`: the agents are drawn under their spaces, so only the helpers listed under an agent
+// (treeHere()) raise its space: one listed under another space warns there alone.
+export function agentSnapshot(raw, all, unread, unified = false) {
   const list = raw.map((a) => a.status === "idle" && unread[a.address] ? { ...a, status: "done", unread: true } : a);
   const listed = new Map(list.map((a) => [a.address, a.status]));
-  const blocked = blockedParents(all, listed);
+  const byAddress = new Map(list.map((a) => [a.address, a]));
+  const blocked = unified
+    ? new Set(list.filter((a) => treeHere(all, a, byAddress).some((s) => kidStatus(s.t, listed) === "blocked")).map((a) => a.address))
+    : blockedParents(all, listed);
   const activity = new Map();
   for (const a of list) {
     const own = activity.get(a.space) ?? { count: 0, status: "idle" };
@@ -61,12 +66,28 @@ export function agentSnapshot(raw, all, unread) {
   return { list, all, listed, activity };
 }
 
+// Agent `a`'s live helpers, as tree() lists them, without a helper whose pane is in another space
+// (a worker given a space of its own, e.g. with a `herdr.space` label) or that helper's own helpers:
+// that space draws it, under its name. `byAddress`: the agents by address; a helper without a pane
+// isn't one and stays in the tree. Exported for the tests.
+export function treeHere(all, a, byAddress, addr = a.address, lead = []) {
+  const kids = all.filter((k) => k.parent === addr && k.state === "live" && (byAddress.get(k.address)?.space ?? a.space) === a.space);
+  return kids.flatMap((k, i) => {
+    const last = i === kids.length - 1;
+    return [
+      { t: k, lines: [...lead, last ? "└" : "├"] },
+      ...treeHere(all, a, byAddress, k.address, [...lead, last ? "" : "│"]),
+    ];
+  });
+}
+
 // The agents grouped by space, in the order of `list` with pinned ones first, leaving out kept
-// helpers (a helper with a pane is in agents() too): its parent's tree draws it. A pinned one keeps
-// its own row too, as in the agents list.
+// helpers (a helper with a pane is in agents() too): its parent's tree draws it, unless the helper's
+// pane is in another space (treeHere()). A pinned one keeps its own row too, as in the agents list.
 // `all`: terminals(). Exported for the tests.
 export function bySpace(list, all) {
-  const nested = new Set(list.flatMap((a) => tree(all, a.address).map((s) => s.t.address)));
+  const byAddress = new Map(list.map((a) => [a.address, a]));
+  const nested = new Set(list.flatMap((a) => treeHere(all, a, byAddress).map((s) => s.t.address)));
   const out = new Map();
   for (const a of list) {
     if (!a.pinned && nested.has(a.address)) continue;
@@ -153,7 +174,7 @@ export class UnderSpaces {
   rows(t, id, pl) {
     if (this.folded.has(id)) return [];
     return (this.groups?.get(id) ?? []).flatMap((a) => {
-      const subs = tree(this.all, a.address);
+      const subs = treeHere(this.all, a, this.byAddress);
       const helpers = helpersOf(a, subs, this.listed, this.choices);
       const r = this.row(t, a, pl, subs, helpers);
       // Its tasks between the row and its helpers, lined up with its icon (tasks.js).

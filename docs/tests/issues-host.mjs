@@ -37,14 +37,19 @@ export const exec = (...args) => a.exec(...args);
 export const shared = name => a.shared[name], layoutOptions = () => ({});
 export const theme = () => new Proxy({}, { get: () => "#000000" }), props = () => null;
 export const window = () => ({ visible: a.visible, active: a.active, platform: "macos" }), layout = () => a.layout;
-export const nextCommand = () => new Promise(() => {}), checking = () => false;
+export const nextCommand = () => new Promise(done => { a.command = done; }), checking = () => false, keys = () => a.keymap;
 `);
 writeFileSync(join(dir, "kit.mjs"), `
 export class View {}
 const e = globalThis.issuesElement, a = globalThis.issuesApp;
-export const div = e, svg = e, v_flex = e, h_flex = e, Popover = e(), Scrollbar = { vertical: () => { a.bars++; return e(); } }, TextView = e(), Input = e();
+export const div = e, svg = e, v_flex = e, h_flex = e, Popover = e(), Scrollbar = { vertical: () => { a.bars++; return e(); } }, TextView = e(), Input = e(), Textarea = e();
 export const ScrollHandle = { new: e };
-export const InputState = { new: ({ value = "" } = {}) => ({ value: () => value, set_value(v) { value = v; }, on() {}, focus() { a.focus = "search"; }, blur() { this.left = true; } }) };
+// A text field. What it is for is its placeholder, and focus() notes it in app.focus ("search" for the search field).
+// say() is an event of it, for the handlers it was given.
+const field = ({ value = "", placeholder = "", on = {} } = {}) => ({ value: () => value, set_value(v) { value = v; }, on(name, f) { (on[name] ??= []).push(f); }, set_auto_grow() {}, release() { this.released = true; },
+  say(name, e) { for (const f of on[name] ?? []) f(e, a.cx); },
+  focus() { a.focus = placeholder.startsWith("Search") ? "search" : placeholder; }, blur() { this.left = true; } });
+export const InputState = { new: field }, TextareaState = { new: field };
 `);
 for (const name of ["data.js", "main.js"]) {
   writeFileSync(join(dir, name.replace(".js", ".mjs")), readFileSync(new URL(name, mod), "utf8")
@@ -74,14 +79,14 @@ export async function open({ kept = {}, ...state } = {}) {
   stored.data.clear();
   for (const [k, v] of Object.entries(kept)) stored.setItem(k, JSON.stringify(v));
   Object.assign(app, { folder: "/a", machine: null, host: "github.com", roots: {}, repos: {}, visible: true, active: true, layout: tree(), refs: "1", issues: [], labels: ["P1"], shared: {},
-    commands: [], calls: [], texts: null, total: null, more: false, bars: 0, panes: [], pane: null, copied: undefined, focus: null, programs: [], urls: [], sleeping: null, drawn: null }, state);
+    commands: [], calls: [], texts: null, total: null, more: false, bars: 0, panes: [], pane: null, copied: undefined, focus: null, programs: [], urls: [], sleeping: null, drawn: null, command: null, keymap: [], bound: [] }, state);
   app.exec = async (cmd, args, { cwd, on } = {}) => {
     app.programs.push(`${cmd} ${args[0]}`); app.calls.push(Object.assign([...args], { cwd, on }));
     const out = args[0] === "rev-parse" ? app.roots[cwd] ?? cwd : args[0] === "for-each-ref" ? app.refs : args[0] === "repo" ? `https://${app.host}/${app.repos[cwd] ?? `me${cwd}`}`
       : JSON.stringify({ data: { repository: { nameWithOwner: ["owner=", "name="].map(k => args.find(a => a.startsWith(k))?.slice(k.length)).join("/"), labels: { nodes: app.labels.map(name => ({ name })) }, issues: { totalCount: app.total ?? app.issues.length, pageInfo: { hasNextPage: app.more, endCursor: "next" }, nodes: app.issues } } } });
     return { code: 0, stdout: out, stderr: "" };
   };
-  const cx = { notify() {}, open_url(url) { app.urls.push(url); }, write_to_clipboard(text) { app.copied = text; }, stop_propagation() {},
+  const cx = app.cx = { notify() {}, bind_keys(list) { app.bound.push(...list); }, open_url(url) { app.urls.push(url); }, write_to_clipboard(text) { app.copied = text; }, stop_propagation() {},
     sleep: async () => { await app.sleeping?.(); }, spawn(f) { f(cx); },
     focus_handle: () => { const h = { focus() { app.focus = h; }, is_focused: () => app.focus === h }; return h; },
     timer: { every(_ms, f) { app.tick = () => f(cx); }, after(_ms, f) { app.later = () => f(cx); } } };

@@ -17,7 +17,7 @@
 
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, window as app } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, keys, window as app } from "herdr";
 import Menu, { any, height } from "./menu.js";
 import Naming from "./naming.js";
 import BranchPicker, { missingUpstreamBadge } from "./review-base.js";
@@ -94,6 +94,19 @@ const stands = (st) => ({ branch: st.branch, changes: new Set([...st.staged, ...
 const markColor = (t, mark) => (mark === "A" || mark === "U" ? t.ansi2 : mark === "D" || mark === "!" ? t.ansi1 : t.blocked);
 const checkColor = (t, state) => (state === "fail" ? t.ansi1 : state === "running" ? t.blocked : state === "waiting" ? t.ansi4 : t.ansi2);
 const branchPill = (p) => p.kind === "head" || p.kind === "remote";
+
+// Cmd+Enter (Ctrl+Enter on Windows and Linux) in the commit message. The field itself takes it for
+// a line break, in place of any selected text, and only then says `submit`: a commit made there
+// had that line break in its message. So the key is bound as deep as the field, which then never
+// gets it, and arrives as the command `commit`. Herdr drops every binding when keys.json changes:
+// bound again then (render()).
+let boundKeys = null;
+const keysMoved = () => boundKeys !== JSON.stringify(keys());
+function bindCommit(cx) {
+  if (!keysMoved()) return;
+  cx.bind_keys([{ keystroke: app()?.platform === "macos" ? "cmd-enter" : "ctrl-enter", action: `${MOD}.commit`, context: `mod == ${MOD} > GitCommitMessage > Input` }]);
+  boundKeys = JSON.stringify(keys());
+}
 
 // A mod pane (the diff, the editor) is in no folder: while one has the focus, the panel goes
 // on showing the repository of the terminal that had it before, in that tab. With nothing
@@ -196,8 +209,7 @@ export default class GitPanel extends View {
       this.setDraft(this.draftKey, this.input.value());
       cx.notify();
     });
-    // Enter is a new line: a message has a body. Cmd+Enter commits.
-    this.input.on("submit", (e, cx) => { if (e?.secondary) this.commit(cx); });
+    // Enter is a new line: a message has a body. Cmd+Enter commits (bindCommit()).
     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
     this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
     // The Refs view's filter. `filter` and `hot` (a row's id, drawn as under the pointer) are
@@ -212,6 +224,7 @@ export default class GitPanel extends View {
     this.reset();
     if (typeof p?.hot === "string") this.hot = p.hot;
     if (checking()) return;
+    bindCommit(cx);
     this.checkWriters(cx);
     cx.timer.every(TICK, (cx) => this.tick(cx));
     cx.spawn(async (cx) => {
@@ -223,6 +236,7 @@ export default class GitPanel extends View {
         else if (c === "push") this.push(cx);
         else if (c === "write") this.generate(cx);
         else if (c === "branches") this.branches();
+        else if (c === "commit" && this.typing) this.commit(cx);
         cx.notify();
       }
     });
@@ -1549,10 +1563,8 @@ export default class GitPanel extends View {
         h_flex().px(10).pt(4).child(this.button(t, "git-use-generated", ICON("write"), "Replace the draft with the generated message",
           () => this.useGenerated(), { label: "Use generated message" }))))
       .child(v_flex().flex_none().px(10).pt(10).border_t(1).border_color(t.border)
-        .child(h_flex().id("git-message").min_w(0).min_h(32).px(10).py(6).items_start().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text()
+        .child(h_flex().id("git-message").key_context("GitCommitMessage").min_w(0).min_h(32).px(10).py(6).items_start().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text()
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          // Cmd+Enter (Ctrl+Enter on Windows and Linux), should the field pass it on instead of saying "submit".
-          .on_key_down((e, cx) => { if (e.key === "enter" && (app()?.platform === "macos" ? e.modifiers?.platform : e.modifiers?.control)) { this.commit(cx); cx.stop_propagation(); cx.notify(); } })
           .child(div().flex_1().min_w(0).child(Textarea.new(this.input).w_full().text_size(12).text_color(t.foreground)))))
       .child(h_flex().flex_none().px(10).py(8).gap(6).items_center().justify_between()
         .child(this.writerButton(t, total))
@@ -1691,6 +1703,7 @@ export default class GitPanel extends View {
     for (const [name, value] of Object.entries(this.pending)) localStorage.setItem(name, value);
     this.pending = {};
     const shown = this.shows();
+    if (keysMoved()) this.after(cx, async (cx) => bindCommit(cx));
     if (shown && this.key() !== this.context) this.after(cx, async (cx) => { if (this.key() !== this.context) this.refresh(cx); });
     const index = shown && shared("git-panel.index-changed");
     if (index && index.at !== this.indexChange && index.root === this.root && (index.on ?? null) === this.on) {

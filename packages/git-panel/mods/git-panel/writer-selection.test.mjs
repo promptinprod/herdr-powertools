@@ -52,11 +52,11 @@ function setup(installed, saved = null, failure = null) {
   const panel = view(source("main"), {
     write, nextCommand: () => new Promise(resolve => { command = resolve; }),
     localStorage: { getItem: key => key === "writer" ? saved : null },
-    props: () => ({}), checking: () => false, git: { parseStatus: () => ({}) },
+    props: () => ({}), checking: () => false, keys: () => [], app: () => null, git: { parseStatus: () => ({}) },
     TextareaState: state, InputState: state, VirtualListScrollHandle: { new() {} },
     div: make, h_flex: make, svg: make,
   });
-  const cx = { spawn: fn => fn(cx), timer: { every() {} }, focus_handle() {}, stop_propagation() {}, notify() {} };
+  const cx = { spawn: fn => fn(cx), timer: { every() {} }, focus_handle() {}, stop_propagation() {}, notify() {}, bind_keys() {} };
   panel.init({}, cx);
   Object.assign(panel, { root: "/repo", on: "remote", sel: { kind: "work" }, status: { staged: [1], unstaged: [] } });
   panel.showDraft(JSON.stringify([panel.on, panel.root]));

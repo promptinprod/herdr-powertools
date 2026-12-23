@@ -12,7 +12,7 @@ class TaskView {
   rows(_t, a, tasks, { indent }) { return tasks ? [`tasks of ${a.address} at ${indent}`] : []; }
   chip(_t, a, tasks) { return tasks ? `chip of ${a.address}` : null; }
 }
-const { bySpace, agentOrder, agentSnapshot, UnderSpaces, under } = functionsFrom(source("./agents.js"), { ...rows, TaskReader, TaskView }, ["bySpace", "agentOrder", "agentSnapshot", "UnderSpaces", "under"]);
+const { bySpace, treeHere, agentOrder, agentSnapshot, UnderSpaces, under } = functionsFrom(source("./agents.js"), { ...rows, TaskReader, TaskView }, ["bySpace", "treeHere", "agentOrder", "agentSnapshot", "UnderSpaces", "under"]);
 
 const agent = (address, space, more = {}) => ({ address, space, status: "idle", pinned: false, ...more });
 const live = (address, parent, status) => ({ address, parent, state: "live", status });
@@ -28,6 +28,32 @@ test("a kept helper is drawn in its parent's tree, not as an agent of its own", 
   const list = [agent("t1", "a"), agent("t2", "a")];
   const groups = bySpace(list, [live("t2", "t1"), live("t3", "t2")]);
   assert.deepEqual([...groups.get("a").map((a) => a.address)], ["t1"]);
+});
+
+test("a kept helper in another space is that space's agent, with its own helpers under it", () => {
+  // A coordinator in space a; its worker's pane is in space b, and so is the worker's own helper.
+  const list = [agent("lead", "a"), agent("worker", "b"), agent("check", "b"), agent("near", "a")];
+  const all = [live("worker", "lead"), live("check", "worker"), live("near", "lead"), live("paneless", "lead")];
+  const groups = bySpace(list, all);
+  assert.deepEqual([...groups.get("a").map((a) => a.address)], ["lead"]);
+  assert.deepEqual([...groups.get("b").map((a) => a.address)], ["worker"]);
+  const byAddress = new Map(list.map((a) => [a.address, a]));
+  assert.deepEqual(treeHere(all, list[0], byAddress).map((s) => [s.t.address, s.lines.join("")]), [["near", "├"], ["paneless", "└"]]);
+  assert.deepEqual(treeHere(all, list[1], byAddress).map((s) => s.t.address), ["check"]);
+});
+
+test("under their spaces, a waiting helper warns only on the space that lists it", () => {
+  const list = [agent("lead", "a", { status: "working" }), agent("worker", "b", { status: "blocked" })];
+  const status = (all, unified) => [...agentSnapshot(list, all, {}, unified).activity].map(([id, s]) => [id, s.status]);
+  const all = [live("worker", "lead", "blocked")];
+  assert.deepEqual(status(all, true), [["a", "working"], ["b", "blocked"]]);
+  assert.deepEqual(status(all, false), [["a", "blocked"], ["b", "blocked"]]);
+  // Without a pane, under the worker: its warning is the worker's space's.
+  list[1].status = "working";
+  const nested = [live("worker", "lead", "working"), live("paneless", "worker", "error")];
+  assert.deepEqual(status(nested, true), [["a", "working"], ["b", "blocked"]]);
+  // One that stays under its parent still warns there.
+  assert.deepEqual(status([live("paneless", "lead", "error")], true), [["a", "blocked"], ["b", "working"]]);
 });
 
 test("a pinned kept helper keeps a row of its own, as in the agents list", () => {

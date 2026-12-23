@@ -1650,11 +1650,11 @@ export default class Spaces extends View {
     this.folderStyles = shared("space.folders.styles") ?? {};
     this.assignColors(sp, cx);
     const raw = agents();
-    const snapshot = agentSnapshot(raw, raw.length ? terminals() : [], marks());
-    this.activity = snapshot.activity;
     // The agents under their spaces (the layout's Agents option): the agents list, in a 0 px block,
     // leaves the order to this one.
     this.showAgents = under();
+    const snapshot = agentSnapshot(raw, raw.length ? terminals() : [], marks(), this.showAgents);
+    this.activity = snapshot.activity;
     // The Agent tasks switch, in either mode: off and on while the list draws the agents must still
     // leave nothing stale here for when they come back under their spaces (tasks.js).
     this.agentsUnder.tasks.observe();
