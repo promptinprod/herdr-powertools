@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { events, view } from "../../../../docs/tests/mod-view.mjs";
 
 const LABEL = "powertools.sleep";
@@ -22,6 +23,13 @@ function setup(over = {}) {
   return { ...h, h, mod, tick: async () => { mod.tick(cx); await settle(); }, sweep: async () => { mod.sweep(cx); await settle(); } };
 }
 const asleep = (address) => ({ address, labels: { [LABEL]: "{}" } });
+
+test("the layout's block isn't in the sidebar: a copy starts and gets commands only where it can show", () => {
+  const layout = JSON.parse(readFileSync(new URL("../../../../layouts/herdr-powertools.json", import.meta.url), "utf8"));
+  const work = layout.children.find((c) => c.id === "work");
+  assert.ok(work.children.some((c) => c.content?.mod === "agent-sleep"));
+  assert.equal(JSON.stringify(layout).split('"mod":"agent-sleep"').length, 2, "one copy");
+});
 
 test("only agents nobody is waiting on are offered to sleep.mjs, with the chosen delay", async () => {
   const s = setup({ agents: [agent("t1"), agent("t2", { pinned: true }), agent("t3", { status: "done" }), agent("t4", { status: "working" }),

@@ -12,7 +12,7 @@ import { appendFileSync, existsSync, readFileSync, realpathSync, statSync } from
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LABEL, PROGRAMS, UUID, carried, inputEmpty, processes, quote, savedSleep, stillRunning } from "./programs.mjs";
+import { LABEL, PROGRAMS, UUID, carried, inputEmpty, ownVariable, processes, quote, savedSleep, stillRunning } from "./programs.mjs";
 
 const HOME = homedir();
 const CLAUDE = process.env.CLAUDE_CONFIG_DIR || join(HOME, ".claude");
@@ -90,6 +90,13 @@ const resting = (t) => Boolean(t.foreground?.argv?.some((a) => basename(a) === "
 // Out of the alternate screen, the keyboard and mouse modes and bracketed paste, cursor shown.
 const RESET = "\x1b[?1049l\x1b[<99u\x1b[>4;0m\x1b[?2004l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?25h";
 
+// The variables of a new shell like the terminal's, which is all a resumed agent is sure to get.
+const fresh = {};
+function shellVariables([shell, flags = ""]) {
+  const args = shell.startsWith("-") || /^-\w*l/.test(flags) ? "-lic" : "-ic";
+  return fresh[shell + args] ??= JSON.parse(run(shell.replace(/^-/, ""), [args, `${quote(process.execPath)} -p 'JSON.stringify(process.env)'`]).trim().split("\n").at(-1));
+}
+
 async function rest(address, s) {
   // Codex stopped this way leaves its modes on, and the shell would read Ctrl+C as text.
   try { appendFileSync(`/dev/${run("ps", ["-o", "tty=", "-p", String(get(address).pid)]).trim()}`, RESET); } catch { /* the wait below tells */ }
@@ -114,6 +121,10 @@ async function sleep(address, { hours, dry }) {
   if (!isFolder(cwd)) throw new Kept("its folder is gone");
   if ([REST, cwd, ...argv].some((a) => /[\\\x00-\x1f\x7f]/.test(a))) throw new Kept("a path or option can't be typed safely");
   const saved = { app, id, cwd, argv, since: t.status_ms, name: (name || program.name).replace(/[\\\x00-\x1f\x7f]/g, " ").slice(0, 120) };
+
+  // Never saved: a variable can hold a key, and anyone can read a label.
+  const variable = ownVariable(run("ps", ["eww", "-o", "command=", "-p", String(pid)]).replace(t.foreground.argv.join(" "), ""), shellVariables(t.argv));
+  if (variable) throw new Kept(`its environment variable ${variable} isn't the one a new shell has`);
 
   // Last, as close to the stop as can be: what the person or the agent may have changed since.
   if (stillRunning(processes(run("ps", ["-Ao", "pid=,ppid=,command="])), pid)) throw new Kept("something it started is still running");

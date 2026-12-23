@@ -12,7 +12,7 @@ A sleeping agent's tab has a moon in the place of the program's icon. Its termin
 
 Off until **Agent Sleep** is turned on in Power Tools Settings → Features, where **Sleep after** sets the delay: 4, 12 or 24 hours, or 3 days.
 
-Put to sleep only an idle agent that is not pinned, unread, on screen or running helpers. Leave it running when its input may hold text, something it started still runs, it has a scheduled task, its conversation can't be identified, or it was started with options that can't be carried over. Sleeping by hand skips the delay and the first list, never the second.
+Put to sleep only an idle agent that is not pinned, unread, on screen or running helpers. Leave it running when its input may hold text, something it started still runs, it has a scheduled task, its conversation can't be identified, or it was started with options or environment variables that can't be carried over. Sleeping by hand skips the delay and the first list, never the second.
 
 Resume after about a second on the tab, so going through tabs resumes nothing. Try once per visit. When a resume fails, keep the conversation and say why: come back to the tab, or use Resume agent, to try again.
 
@@ -20,7 +20,7 @@ Store the conversation in the terminal's label before the program stops. It outl
 
 ## Built from
 
-Install `mods/agent-sleep/` and give it a 0 px block with `{ "mod": "agent-sleep" }`, hidden in the layout file. Set shared `powertools.features.agent_sleep` to `true` to turn it on and `agent_sleep_hours` (a string) to the delay. The Power Tools status row shows the block while it is on. `sleep.mjs` needs Node.js, and for Codex and Antigravity the `lsof` and `sqlite3` commands.
+Install `mods/agent-sleep/` and give it a 0 px block with `{ "mod": "agent-sleep" }`, hidden in the layout file and outside any column that can be hidden, such as the sidebar. Set shared `powertools.features.agent_sleep` to `true` to turn it on and `agent_sleep_hours` (a string) to the delay. The Power Tools status row shows the block while it is on. `sleep.mjs` needs Node.js, and for Codex and Antigravity the `lsof` and `sqlite3` commands.
 
 ## Watch out
 

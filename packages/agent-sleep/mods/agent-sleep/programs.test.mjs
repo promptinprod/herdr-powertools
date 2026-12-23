@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LABEL, PROGRAMS, carried, inputEmpty, processes, quote, savedSleep, stillRunning } from "./programs.mjs";
+import { LABEL, PROGRAMS, carried, inputEmpty, ownVariable, processes, quote, savedSleep, stillRunning } from "./programs.mjs";
 
 const { "claude-code": claude, codex, antigravity: agy } = PROGRAMS;
 const id = "11111111-2222-4333-8444-555555555555";
@@ -16,6 +16,15 @@ test("a resumed agent keeps its options, and one with an argument not known here
     assert.equal(carried(claude, argv), null, argv.join(" "));
   }
   assert.equal(carried(codex, ["codex", "exec", "task"]), null);
+});
+
+test("a variable a new shell wouldn't have, or would have otherwise, is named", () => {
+  const fresh = { EDITOR: "vi -u NONE", API_URL: "https://a", SHLVL: "1" };
+  assert.equal(ownVariable(" SHLVL=2 HC_SCOPE=x API_URL=https://a EDITOR=vi -u NONE\n", fresh), null);
+  assert.equal(ownVariable("EDITOR=vi -u NONE API_URL=https://a ANTHROPIC_BASE_URL=http://b", fresh), "ANTHROPIC_BASE_URL");
+  assert.equal(ownVariable("EDITOR=vi -u NONE API_URL=https://a/b", fresh), "API_URL", "another value");
+  assert.equal(ownVariable("EDITOR=vi -u NONE", fresh), "API_URL", "unset for the command");
+  assert.equal(ownVariable("", fresh), "EDITOR", "variables that can't be read");
 });
 
 test("only an input line seen empty counts as empty", () => {

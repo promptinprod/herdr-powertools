@@ -29,7 +29,9 @@ fs.writeFileSync(file, JSON.stringify(t));
 
 function setup(t, over = {}) {
   const root = mkdtempSync(join(tmpdir(), "agent-sleep-"));
-  const agent = spawn("sleep", ["60"], { stdio: "ignore" });
+  // The only variables there are: a tester's own would count. macOS hides those of its own programs (`sleep`).
+  const env = { HOME: root, PATH: `${join(root, "bin")}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: join(root, "claude"), FAKE_TERMINAL: join(root, "terminal.json"), AGENT_SLEEP_SETTLED_MS: "0" };
+  const agent = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore", env: { ...env, ...over.env } });
   agent.unref();
   t.after(() => { agent.kill("SIGKILL"); rmSync(root, { recursive: true, force: true }); });
   const work = join(root, "it's work"), claude = join(root, "claude"), file = join(root, "terminal.json");
@@ -38,13 +40,13 @@ function setup(t, over = {}) {
   writeFileSync(join(claude, "sessions", `${agent.pid}.json`), JSON.stringify({ pid: agent.pid, sessionId: id, cwd: work, name: "Fix 'it'" }));
   writeFileSync(join(project, `${id}.jsonl`), over.transcript ?? "{}\n");
   writeFileSync(join(root, "bin", "hc"), HC);
-  chmodSync(join(root, "bin", "hc"), 0o755);
+  writeFileSync(join(root, "bin", "zsh"), '#!/bin/sh\necho "a profile that prints"\nshift\neval "$1"\n');
+  for (const program of ["hc", "zsh"]) chmodSync(join(root, "bin", program), 0o755);
   const save = (terminal) => writeFileSync(file, JSON.stringify(terminal));
   const read = () => JSON.parse(readFileSync(file, "utf8"));
-  save({ state: "live", pid: 5, argv: ["/bin/zsh", "-l"], agent: agent.pid, typed: [], labels: {}, screen: "❯ ", status_ms: Date.now() - 3600000,
+  save({ state: "live", pid: 5, argv: [join(root, "bin", "zsh"), "-l"], agent: agent.pid, typed: [], labels: {}, screen: "❯ ", status_ms: Date.now() - 3600000,
     status: { app: "claude-code", state: "idle" }, foreground: { pid: agent.pid, cwd: work, argv: ["claude", "--model", "opus"] }, ...over.terminal });
-  const run = async (...args) => JSON.parse((await promisify(execFile)(process.execPath, [helper, ...args, "t1"],
-    { env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: claude, FAKE_TERMINAL: file, AGENT_SLEEP_SETTLED_MS: "0" } })).stdout);
+  const run = async (...args) => JSON.parse((await promisify(execFile)(process.execPath, [helper, ...args, "t1"], { env })).stdout);
   const alive = () => { try { process.kill(agent.pid, 0); return true; } catch { return false; } };
   return { run, read, save, alive, work };
 }
@@ -80,6 +82,7 @@ test("in doubt, the agent is left running and nothing is written", { skip }, asy
     ["it is working or needs you", { terminal: { status: { app: "claude-code", state: "blocked" } } }],
     ["its input may hold text", { terminal: { screen: "❯ wait, also" } }],
     ["it has a scheduled task", { transcript: '{"name":"CronCreate"}\n' }],
+    ["its environment variable ANTHROPIC_BASE_URL isn't the one a new shell has", { env: { ANTHROPIC_BASE_URL: "http://localhost:1" } }],
     ["no shell behind it to come back to", { terminal: { argv: ["claude"] } }],
     ["not an agent that can sleep", { terminal: { status: { app: "other", state: "idle" } } }],
   ];

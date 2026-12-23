@@ -28,6 +28,7 @@ An agent is also left running, by hand too, when anything is in doubt:
 | A scheduled task | A Claude Code conversation that ever scheduled one. |
 | Its conversation | Claude Code: its session file for that process. Codex: the log it holds open, else the one conversation with its title and folder. Antigravity: the conversation it holds open. Exactly one must match. |
 | Its options | The model, permissions and other known options are used again. An option it doesn't know, or a prompt on the command line, keeps it running. |
+| Its environment variables | They must be the ones a new shell sets. One given only to that command, by a shell function or typed in that shell, such as `ANTHROPIC_BASE_URL=... claude`, keeps it running: the resumed agent wouldn't have it. |
 | Its shell | The agent must have been started from a shell in its terminal. |
 
 ## When a resume fails
