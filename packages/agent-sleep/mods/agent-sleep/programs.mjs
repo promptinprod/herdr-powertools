@@ -49,20 +49,15 @@ export function carried(program, argv) {
   return kept;
 }
 
-// Set by Herdr, the system or each shell for itself: they differ and choose no service or account.
-const OWN = /^(?:HC_\w+|TERM\w*|COLORTERM|OSC7577_TOKEN|LANG|TMPDIR|SSH_AUTH_SOCK|XPC_SERVICE_NAME|__CF_USER_TEXT_ENCODING|PATH|FPATH|INFOPATH|PWD|OLDPWD|SHLVL|_|GPG_TTY|STARSHIP_SESSION_KEY|ATUIN_SESSION|FNM_MULTISHELL_PATH|CODEX_MANAGED_\w+)$/;
+// Each terminal, shell or launcher sets its own: they differ and choose no service or account.
+const OWN = /^(?:HC_\w+|TERM\w*|COLORTERM|OSC7577_TOKEN|PATH|FPATH|INFOPATH|PWD|OLDPWD|SHLVL|_|GPG_TTY|_?P9K_\w+|STARSHIP_SESSION_KEY|ATUIN_SESSION|FNM_MULTISHELL_PATH|CODEX_MANAGED_\w+)$/;
 
-// The name of a variable the program has and a new shell doesn't, or the other way round, or null.
-// `text`: the variables as `ps` prints them, NAME=value with spaces between. `fresh`: { name: value }.
-export function ownVariable(text, fresh) {
-  let left = ` ${text.trim()} `;
-  for (const [name, value] of Object.entries(fresh)) {
-    if (OWN.test(name)) continue;
-    const without = left.replace(` ${name}=${value} `, " ");
-    if (without === left) return name;
-    left = without;
-  }
-  return [...left.matchAll(/ ([A-Za-z_]\w*)=/g)].map((m) => m[1]).find((name) => !OWN.test(name)) ?? null;
+// The name of a variable that isn't the same for an agent and for a new shell, or null. Both as
+// `ps eww` prints a program: its command, then each NAME=value after a space.
+export function ownVariable(agent, shell) {
+  const [a, b] = [agent, shell].map((text) => new Set(text.trimEnd().split(/ (?=[A-Za-z_]\w*=)/).slice(1)));
+  return [...[...a].filter((v) => !b.has(v)), ...[...b].filter((v) => !a.has(v))]
+    .map((v) => v.split("=", 1)[0]).find((name) => !OWN.test(name)) ?? null;
 }
 
 // True only when the input line is on the screen and holds nothing, or the program's own hint.

@@ -90,11 +90,17 @@ const resting = (t) => Boolean(t.foreground?.argv?.some((a) => basename(a) === "
 // Out of the alternate screen, the keyboard and mouse modes and bracketed paste, cursor shown.
 const RESET = "\x1b[?1049l\x1b[<99u\x1b[>4;0m\x1b[?2004l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l\x1b[?25h";
 
-// The variables of a new shell like the terminal's, which is all a resumed agent is sure to get.
+// A program's command and variables, spelled the same whatever the language here.
+const variables = (pid) => run("ps", ["eww", "-o", "command=", "-p", String(pid)], { ...process.env, LC_ALL: "C" });
+// The same for a new shell like the terminal's: all a resumed agent is sure to get. The core starts
+// it, as it starts terminals: Herdr has variables of its own. macOS hides those of its own shells,
+// so Node.js reads its own there. What the profile prints comes before the mark.
+const MARK = "/*variables*/";
+const READ = `require("child_process").execFileSync("ps",["eww","-o","command=","-p",process.pid],{encoding:"utf8",env:{...process.env,LC_ALL:"C"}})${MARK}`;
 const fresh = {};
 function shellVariables([shell, flags = ""]) {
   const args = shell.startsWith("-") || /^-\w*l/.test(flags) ? "-lic" : "-ic";
-  return fresh[shell + args] ??= JSON.parse(run(shell.replace(/^-/, ""), [args, `${quote(process.execPath)} -p 'JSON.stringify(process.env)'`]).trim().split("\n").at(-1));
+  return fresh[shell + args] ??= hc("exec", "--", shell.replace(/^-/, ""), args, `${quote(process.execPath)} -p '${READ}'`).split(MARK).at(-1);
 }
 
 async function rest(address, s) {
@@ -123,7 +129,9 @@ async function sleep(address, { hours, dry }) {
   const saved = { app, id, cwd, argv, since: t.status_ms, name: (name || program.name).replace(/[\\\x00-\x1f\x7f]/g, " ").slice(0, 120) };
 
   // Never saved: a variable can hold a key, and anyone can read a label.
-  const variable = ownVariable(run("ps", ["eww", "-o", "command=", "-p", String(pid)]).replace(t.foreground.argv.join(" "), ""), shellVariables(t.argv));
+  const both = [variables(pid).replace(t.foreground.argv.join(" "), ""), shellVariables(t.argv)];
+  if (!both.every((v) => v.includes(" PATH="))) throw new Kept("its environment variables can't be read");
+  const variable = ownVariable(...both);
   if (variable) throw new Kept(`its environment variable ${variable} isn't the one a new shell has`);
 
   // Last, as close to the stop as can be: what the person or the agent may have changed since.

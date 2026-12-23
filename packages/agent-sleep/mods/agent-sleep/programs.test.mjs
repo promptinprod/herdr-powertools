@@ -19,12 +19,12 @@ test("a resumed agent keeps its options, and one with an argument not known here
 });
 
 test("a variable a new shell wouldn't have, or would have otherwise, is named", () => {
-  const fresh = { EDITOR: "vi -u NONE", API_URL: "https://a", SHLVL: "1" };
-  assert.equal(ownVariable(" SHLVL=2 HC_SCOPE=x API_URL=https://a EDITOR=vi -u NONE\n", fresh), null);
-  assert.equal(ownVariable("EDITOR=vi -u NONE API_URL=https://a ANTHROPIC_BASE_URL=http://b", fresh), "ANTHROPIC_BASE_URL");
-  assert.equal(ownVariable("EDITOR=vi -u NONE API_URL=https://a/b", fresh), "API_URL", "another value");
-  assert.equal(ownVariable("EDITOR=vi -u NONE", fresh), "API_URL", "unset for the command");
-  assert.equal(ownVariable("", fresh), "EDITOR", "variables that can't be read");
+  const shell = " EDITOR=vi -u NONE HEADERS=x-a: 1 SHLVL=1 _P9K_TTY=/dev/ttys001\n";
+  assert.equal(ownVariable("claude --verbose SHLVL=2 HC_SCOPE=x HEADERS=x-a: 1 EDITOR=vi -u NONE _P9K_TTY=/dev/ttys002", shell), null);
+  assert.equal(ownVariable("claude EDITOR=vi -u NONE HEADERS=x-a: 1 ANTHROPIC_BASE_URL=http://b", shell), "ANTHROPIC_BASE_URL");
+  assert.equal(ownVariable("claude EDITOR=vi -u NONE HEADERS=x-a: 1 x-org: b", shell), "HEADERS", "more after a space");
+  assert.equal(ownVariable("claude EDITOR=vi -u NONE HEADERS=x-a:", shell), "HEADERS", "less");
+  assert.equal(ownVariable("claude EDITOR=vi -u NONE", shell), "HEADERS", "unset for the command");
 });
 
 test("only an input line seen empty counts as empty", () => {

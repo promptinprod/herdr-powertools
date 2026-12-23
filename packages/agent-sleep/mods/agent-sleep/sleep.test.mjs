@@ -20,6 +20,7 @@ const alive = () => { try { process.kill(t.agent, 0); return true; } catch { ret
 if (t.status && t.agent && !alive()) { t.status = null; t.foreground = { pid: t.pid, argv: t.argv }; }
 const resumed = () => { t.agent = 0; t.status = { app: "claude-code", state: "idle" }; t.foreground = { pid: 99, argv: ["claude"] }; };
 if (command === "get") console.log(JSON.stringify(t));
+if (command === "exec") process.stdout.write(require("child_process").execFileSync(rest[0], rest.slice(1), { env: JSON.parse(process.env.FAKE_CORE) }));
 if (command === "read") console.log(t.screen);
 if (command === "label") for (const l of rest) { const at = l.indexOf("="); if (l.slice(at + 1)) t.labels[l.slice(0, at)] = l.slice(at + 1); else delete t.labels[l.slice(0, at)]; }
 if (command === "send") { t.typed.push((t.draft ?? "") + rest[0]); t.draft = ""; if (rest[0].includes("rest.sh")) t.foreground = { pid: 98, argv: ["sh", "/x/rest.sh"] }; }
@@ -29,9 +30,12 @@ fs.writeFileSync(file, JSON.stringify(t));
 
 function setup(t, over = {}) {
   const root = mkdtempSync(join(tmpdir(), "agent-sleep-"));
-  // The only variables there are: a tester's own would count. macOS hides those of its own programs (`sleep`).
-  const env = { HOME: root, PATH: `${join(root, "bin")}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: join(root, "claude"), FAKE_TERMINAL: join(root, "terminal.json"), AGENT_SLEEP_SETTLED_MS: "0" };
-  const agent = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore", env: { ...env, ...over.env } });
+  // Herdr, which runs the helper, and the core, which starts terminals, each have variables of their own.
+  const core = { HOME: root, PATH: `${join(root, "bin")}:${process.env.PATH}`, CORE_ONLY: "1" };
+  const app = { HOME: root, PATH: core.PATH, COMMAND_MODE: "unix2003", XPC_FLAGS: "0x0", __CFBundleIdentifier: "app", CLAUDE_CONFIG_DIR: join(root, "claude"),
+    FAKE_TERMINAL: join(root, "terminal.json"), FAKE_CORE: JSON.stringify(core), AGENT_SLEEP_SETTLED_MS: "0" };
+  // Node.js as the agent: macOS hides the variables of its own programs (`sleep`).
+  const agent = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore", env: { ...core, GREETING: "two\nlines, é", ...over.env } });
   agent.unref();
   t.after(() => { agent.kill("SIGKILL"); rmSync(root, { recursive: true, force: true }); });
   const work = join(root, "it's work"), claude = join(root, "claude"), file = join(root, "terminal.json");
@@ -40,13 +44,13 @@ function setup(t, over = {}) {
   writeFileSync(join(claude, "sessions", `${agent.pid}.json`), JSON.stringify({ pid: agent.pid, sessionId: id, cwd: work, name: "Fix 'it'" }));
   writeFileSync(join(project, `${id}.jsonl`), over.transcript ?? "{}\n");
   writeFileSync(join(root, "bin", "hc"), HC);
-  writeFileSync(join(root, "bin", "zsh"), '#!/bin/sh\necho "a profile that prints"\nshift\neval "$1"\n');
+  writeFileSync(join(root, "bin", "zsh"), `#!/bin/sh\nprintf 'no line break, A=b'\nexport GREETING='two\nlines, é'\nshift\neval "$1"\n`);
   for (const program of ["hc", "zsh"]) chmodSync(join(root, "bin", program), 0o755);
   const save = (terminal) => writeFileSync(file, JSON.stringify(terminal));
   const read = () => JSON.parse(readFileSync(file, "utf8"));
   save({ state: "live", pid: 5, argv: [join(root, "bin", "zsh"), "-l"], agent: agent.pid, typed: [], labels: {}, screen: "❯ ", status_ms: Date.now() - 3600000,
     status: { app: "claude-code", state: "idle" }, foreground: { pid: agent.pid, cwd: work, argv: ["claude", "--model", "opus"] }, ...over.terminal });
-  const run = async (...args) => JSON.parse((await promisify(execFile)(process.execPath, [helper, ...args, "t1"], { env })).stdout);
+  const run = async (...args) => JSON.parse((await promisify(execFile)(process.execPath, [helper, ...args, "t1"], { env: app })).stdout);
   const alive = () => { try { process.kill(agent.pid, 0); return true; } catch { return false; } };
   return { run, read, save, alive, work };
 }
