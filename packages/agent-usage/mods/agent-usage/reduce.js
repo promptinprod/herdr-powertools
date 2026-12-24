@@ -107,6 +107,27 @@ export function weekSpan(resets, ended) {
   return `${a.getDate()} ${MONTHS[a.getMonth()]} – ${b.getDate()} ${MONTHS[b.getMonth()]}`;
 }
 
+// The earlier weeks of a view (weekView()) as they are drawn, oldest first: a place for each week
+// without a record too, { resets, none: true }, so that every agent's row goes back over the same
+// weeks. A week is missing when a whole one fits between the end of a window and the start of the
+// next one: Codex starts a window at the first use after the last one, so a shorter gap is no week.
+// At most `EARLIER_WEEKS` places, the oldest a week with a record.
+const EARLIER_WEEKS = 6;
+export function weekSlots(view) {
+  const slots = [];
+  // When the window after the one looked at started: first the current one, or the one that ended last.
+  let next = (view?.end ?? view?.stale ?? NaN) - WEEK_MS;
+  for (const w of [...(view?.earlier ?? [])].reverse()) {
+    const missing = Math.min(EARLIER_WEEKS, Math.floor((next - w.resets + 3 * HOUR_MS) / WEEK_MS));
+    for (let i = 0; i < missing; i++) slots.push({ resets: next - i * WEEK_MS, none: true });
+    slots.push(w);
+    next = w.resets - WEEK_MS;
+  }
+  slots.length = Math.min(slots.length, EARLIER_WEEKS);
+  while (slots.at(-1)?.none) slots.pop();
+  return slots.reverse();
+}
+
 export function monday(ms) {
   const t = new Date(ms);
   return new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7)).getTime();
@@ -434,7 +455,7 @@ export function weekView(data, now, agent = "claude") {
       const next = (i ? all[i - 1].resets : week?.resets ?? NaN) - WEEK_MS;
       return { resets: w.resets, peak: w.peak, ...(!month && agent !== "agy" && next < w.resets - 3 * HOUR_MS && { ended: next }) };
     })
-    .slice(0, month ? 12 : 6).reverse();
+    .slice(0, month ? 12 : EARLIER_WEEKS).reverse();
   // Without a reading the projects of the last seven days still get their colors.
   if (!week || week.pct == null || !week.resets || week.resets <= now) {
     const rows = windowRows(data, agent, now - (month ? len : WEEK_MS), now, month);

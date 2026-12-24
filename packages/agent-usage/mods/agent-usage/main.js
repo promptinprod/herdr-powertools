@@ -40,7 +40,7 @@
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { layoutOptions, notify, exec, readTextFile, writeTextFile, home, appHome, checking, machines, spaces, panes, agents, theme, settings, shared, setShared, run, props, nextCommand, openOverlay, closeOverlay, window as app } from "herdr";
-import { prepare, importedViews, onlineViews, windowDigest, digestRows, weekView, rangeView, yearView, burning, tokens, weekSpan, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, EVAL_BOX, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
+import { prepare, importedViews, onlineViews, windowDigest, digestRows, weekView, rangeView, yearView, burning, tokens, weekSpan, weekSlots, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, EVAL_BOX, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
 import { HOUR_MS, localMidnight, nextLocalMidnight, chartForecast, WEEK_MS } from "./pace.js";
 import { verdict, limitBlock, paceWords, levelColor, dayWord, clock, dur, dryAt, byDanger, widgetRows, shortWhen as whenShort } from "./limits.js";
 import { agentIcon } from "./usage-icon.js";
@@ -301,7 +301,8 @@ function startCollection(cx, view) {
   const pending = new Set([null]);
   // Align remote days and hours with the local history.
   const tz = view.localTz ?? null;
-  const flags = [...(withDevcontainers ? [] : ["--no-devcontainers"]), ...AGENT_IDS.filter((a) => !on.includes(a)).map((a) => `--no-${a}`), ...quotaFlags(on, prefs)];
+  const base = [...(withDevcontainers ? [] : ["--no-devcontainers"]), ...AGENT_IDS.filter((a) => !on.includes(a)).map((a) => `--no-${a}`)];
+  const flags = [...base, ...quotaFlags(on, prefs)];
   const others = machines().filter(m => m.name !== null);
   const answers = new Map();
   const ready = [];
@@ -333,7 +334,7 @@ function startCollection(cx, view) {
         // All launches resume in one Herdr task. Repeated hashing can exhaust its 500 ms budget.
         collector ??= prepareRemote(text);
         startChecks(machine);
-        r = await runRemote(exec, machine, collector, [...flags, "--no-quotas"], {
+        r = await runRemote(exec, machine, collector, [...base, ...quotaFlags(on, prefs, false), "--no-quotas"], {
           tz, timeout: COLLECT_TIMEOUT, current: live,
         });
       }
@@ -472,7 +473,7 @@ export default class Usage extends View {
     this.hoverProject = null;
     this.hoverRuler = null; // the ruler whose segment is under the pointer
     this.hoverDay = null;   // an index in the calendar
-    this.hoverWeek = null;  // an earlier week under the pointer: { agent, resets, peak }
+    this.hoverWeek = null;  // an earlier week under the pointer: { agent, resets, peak, none }
     this.open = false;      // the projects list shows all of them
     this.rise = "wait";     // the bars' one rise: wait, start, go, done
     this.lastCollect = 0;
@@ -2344,10 +2345,10 @@ export default class Usage extends View {
     });
   }
 
-  // The weekly limits with earlier weeks: [agent, weeks].
+  // The weekly limits with earlier weeks: [agent, weeks], a place for each week without a record too.
   // The earlier weeks, by agent; and Copilot's earlier months, a row of their own.
   earlierGroups() {
-    return Object.entries(this.reading().weeks).filter(([, w]) => !w?.month).map(([a, w]) => [a, w?.earlier ?? []]).filter(([, e]) => e.length);
+    return Object.entries(this.reading().weeks).filter(([, w]) => !w?.month).map(([a, w]) => [a, weekSlots(w)]).filter(([, e]) => e.length);
   }
   earlierMonths() {
     const e = this.reading().weeks.copilot?.earlier ?? [];
@@ -2442,7 +2443,8 @@ export default class Usage extends View {
   // ended, `h` px tall, `pitch` apart, the newest against the percentage. A week that ran dry
   // has a cap in the foreground color on its bar, so it doesn't differ from a tight one by color
   // alone. A Codex week whose reset moved, so it ended before its week was out (`ended`), has a
-  // dashed outline over its slot. The pointer on a week names it under the bars (hoverWeek).
+  // dashed outline over its slot. A week without a record is a line at the foot of its place, with
+  // no track. The pointer on a week names it under the bars (hoverWeek).
   earlierWeeks(t, agent, shown, h, pitch) {
     const bw = Math.max(4, Math.min(EARLIER_BAR_MAX, Math.round(pitch * 0.7)));
     // Each week a bar on a track of the full height, so a low week reads as low.
@@ -2451,16 +2453,16 @@ export default class Usage extends View {
       // A week cut short (its reset moved): a dashed outline on its track, the fill and the cap
       // inset 2 px inside it, so the dashes show on a full bar too.
       const o = wk.ended ? 2 : 0, fw = bw - 2 * o, fh = h - 2 * o;
-      const v = Math.max(2, Math.min(100, wk.peak) / 100 * fh);
+      const v = wk.none ? 2 : Math.max(2, Math.min(100, wk.peak) / 100 * fh);
       const on = this.hoverWeek?.agent === agent && this.hoverWeek?.resets === wk.resets;
       const bar = div().id(`usage-ew-${agent}-${i}`).absolute().left(Math.round(i * pitch + (pitch - bw))).top(0).w(bw).h(h)
         .on_hover((hov, cx) => {
-          if (hov) { if (!on) { this.hoverWeek = { agent, resets: wk.resets, peak: wk.peak, ended: wk.ended }; cx.notify(); } }
+          if (hov) { if (!on) { this.hoverWeek = { agent, resets: wk.resets, peak: wk.peak, ended: wk.ended, none: wk.none }; cx.notify(); } }
           else if (this.hoverWeek?.agent === agent && this.hoverWeek?.resets === wk.resets) { this.hoverWeek = null; cx.notify(); }
         })
-        .child(div().absolute().left(0).top(0).w(bw).h(h).rounded(1.5).bg(on ? t.selected : t.hover)
-          .when(o > 0, (d) => d.border(1).border_dashed().border_color(t.muted)))
-        .child(div().absolute().left(o).top(o + fh - v).w(fw).h(v).rounded(1.5).bg(levelColor(endLevel(wk.peak), t)));
+        .when(!wk.none || on, (d) => d.child(div().absolute().left(0).top(0).w(bw).h(h).rounded(1.5).bg(on ? t.selected : t.hover)
+          .when(o > 0, (track) => track.border(1).border_dashed().border_color(t.muted))))
+        .child(div().absolute().left(o).top(o + fh - v).w(fw).h(v).rounded(1.5).bg(wk.none ? t.border : levelColor(endLevel(wk.peak), t)));
       if (wk.peak >= 100) bar.child(div().absolute().left(o).top(o).w(fw).h(2).rounded_t(1.5).bg(t.foreground));
       area.child(bar);
     });
@@ -2469,7 +2471,7 @@ export default class Usage extends View {
       .child(h_flex().w(EARLIER_LABEL).flex_none().gap(6).items_center().text_color(t.muted).child(agentIcon(agent, 12)).child(div().min_w(0).truncate().id(`earlier-name-${agent}`).tooltip(displayName(agent, this.reading().weeks[agent])).child(displayName(agent, this.reading().weeks[agent]))))
       .child(div().flex_1().min_w(8))
       .child(area)
-      .child(div().w(EARLIER_PCT).ml(6).flex_none().text_right().text_color(t.dim).font_family(MONO).child(`${Math.round(last.peak)}%`));
+      .child(div().w(EARLIER_PCT).ml(6).flex_none().text_right().text_color(t.dim).font_family(MONO).child(last.none ? "–" : `${Math.round(last.peak)}%`));
   }
 
   // The earlier week or month under the pointer in words, "" with none. A week names its agent
@@ -2477,7 +2479,7 @@ export default class Usage extends View {
   earlierWords(rows) {
     const hw = this.hoverWeek;
     if (!hw) return "";
-    const peak = hw.peak >= 100 ? "ran dry" : `${Math.round(hw.peak)}%`;
+    const peak = hw.none ? "no record" : hw.peak >= 100 ? "ran dry" : `${Math.round(hw.peak)}%`;
     if (hw.agent === "copilot") return `${monthOf(hw.resets)}: ${peak}`;
     const who = rows > 1 ? `${displayName(hw.agent, this.reading().weeks[hw.agent])}, ` : "";
     return `${who}${weekSpan(hw.resets, hw.ended)}: ${peak}${hw.ended ? `, reset ${early(hw.resets - hw.ended)} early` : ""}`;

@@ -54,7 +54,7 @@ Done when the command shows neither `NOT KEPT` nor `NO VERDICT YET`.
 
 What no agent could see, because it needs more than one item or the date of today:
 
-- **Merge order:** for pull requests that change the same code, say which goes first and who must rebase after it. This is for the report. The contributors see the conflict on GitHub.
+- **Merge order:** for pull requests that change the same code, say which goes first and who must rebase after it. It sets the order of the actions in the report. The contributors see the conflict on GitHub.
 - **Reminders:** after 7 quiet days on a contributor's turn, draft a friendly one of two or three sentences. It is the only comment that follows the owner's own last word or an open CodeRabbit finding. It names what is still open, with the `real` findings of the verdict that nobody has raised yet. Count the reminders in the thread (`show <N>`), because the unanswered messages of the summary are mostly requests and replies. After two unanswered reminders and 7 more days, the owner chooses: close the pull request, finish it with credit to its author, or give an issue somebody wanted to build the label `help wanted`. A bug report or an accepted idea stays open however quiet it is.
 - **After a merge:** pictures that still need retaking (`docs/screenshots/README.md`) and reporters who were not told.
 - **Health:** failed checks on `main`, open alerts and private vulnerability reports.
@@ -66,15 +66,21 @@ Done when each point was held against the summary.
 
 In the chat, short. Begin with one sentence: what is ready to merge, and what only needs the owner's review before it is, or that there is neither. Then these sections, without the empty ones:
 
-1. **Your turn:** every proposal in one numbered list, the one that frees the most other work first. Each names its kind (approve, merge, review, reply, remind, resolve, label, close, edit), its target and the reason in one line, and then shows the exact text, label or commit message it would send. Threads to resolve share one number. A merge also shows each `WARNING` of its verdict and lists the `small` findings to fix after it, one line each. A decision only the owner can make is a numbered question, and its comment is drafted after the answer.
+1. **Your turn:** every proposal in one numbered list, in the order to do them: an action goes after the ones it needs, and otherwise the one that frees the most other work goes first. The problems step 3 found in the repository are in this list too, as the kind `fix`. Each names its kind (approve, merge, review, reply, remind, resolve, label, close, edit, fix), its target and the reason in one line, and then shows the exact text, label or commit message it would send. Threads to resolve share one number. A merge also shows each `WARNING` of its verdict and lists the `small` findings to fix after it, one line each. A decision only the owner can make is a numbered question, and its comment is drafted after the answer.
 2. **Waiting on contributors:** who, for what, and for how many days. One line each. Name a `real` finding that nobody has raised yet as kept for the next review.
 3. **Waiting on something else:** another item, or upstream. One line each.
 4. **Free to take,** and what the owner plans to build.
-5. **Repository:** the problems step 3 found.
+5. **Do this, in order:** the sequence, always the last section. It repeats every number of **Your turn**, one short line each: the action and its target, without the reason or the text. Each line also says when it can be done: "after 1" when it needs another number, otherwise "any time". Name what somebody else must do in between, such as a contributor's rebase, and what the owner should try by hand in Herdr first.
 
-Each item is in one section only, by its number and a few words of its title: under **Your turn** when it has a proposal or a question for the owner, otherwise by its state. With nothing under **Your turn**, say that the owner has nothing to do. Otherwise end by asking which numbers to do.
+   > 1. Merge #147. Any time.
+   > 2. Merge #150, after 1. Its author may have to rebase first.
+   > 3. Reply on #117. Any time.
+
+In sections 1 to 4 each item is in one section only, by its number and a few words of its title: under **Your turn** when it has a proposal or a question for the owner, otherwise by its state. With nothing under **Your turn**, leave out the sequence and say that the owner has nothing to do. Otherwise end by asking: all of them in this order, or only some numbers?
 
 ## 5. The picked actions
+
+Do them in the order of the sequence. When one needs a number that was not picked or that failed, leave it, say so, and go on with the others.
 
 Before each one, read the item again (`gh pr view <N> --json state,headRefOid,updatedAt`, `gh issue view <N> --json state,updatedAt`). If it moved since step 1, say what changed and ask again.
 
@@ -84,6 +90,7 @@ Before each one, read the item again (`gh pr view <N> --json state,headRefOid,up
 - **Resolve a thread:** `gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { isResolved } } }' -f id=<thread>`. When a reply in the thread was picked too, post it first: `gh api graphql` with `addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId, body })`.
 - **Label, edit or close:** `gh issue edit`, `gh pr edit`, `gh issue close`, `gh pr close`.
 - **Review:** follow [review.md](review.md). It ends in a new draft, which needs its own yes.
+- **Fix:** make the change in this checkout and show it. The commit and the push need their own yes.
 
 After a merge, look again at what it frees or breaks: issues to close, `blocked: internal` labels, new conflicts, pictures, and the `small` findings to fix on `main`. These are new proposals.
 
